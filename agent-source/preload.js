@@ -62,7 +62,31 @@ contextBridge.exposeInMainWorld('electronAPI', {
         const handler = (_event, violation) => callback(violation);
         ipcRenderer.on('agent:violation-detected', handler);
         return () => ipcRenderer.removeListener('agent:violation-detected', handler);
-    }
+    },
+
+    // ─── Live Screen Streaming (WebRTC, no recording/saving) ───────────────
+    onLiveStartStream: (callback) => {
+        const handler = (_event, data) => callback(data);
+        ipcRenderer.on('live:start-stream', handler);
+        return () => ipcRenderer.removeListener('live:start-stream', handler);
+    },
+    onLiveAnswer: (callback) => {
+        const handler = (_event, data) => callback(data);
+        ipcRenderer.on('live:answer', handler);
+        return () => ipcRenderer.removeListener('live:answer', handler);
+    },
+    onLiveCandidate: (callback) => {
+        const handler = (_event, data) => callback(data);
+        ipcRenderer.on('live:candidate', handler);
+        return () => ipcRenderer.removeListener('live:candidate', handler);
+    },
+    onLiveStopStream: (callback) => {
+        const handler = (_event, data) => callback(data);
+        ipcRenderer.on('live:stop-stream', handler);
+        return () => ipcRenderer.removeListener('live:stop-stream', handler);
+    },
+    sendLiveOffer: (payload) => ipcRenderer.send('live:send-offer', payload),
+    sendLiveCandidate: (payload) => ipcRenderer.send('live:send-candidate', payload)
 });
 
 // Backward compatibility alias for 'window.electron'

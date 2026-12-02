@@ -1,153 +1,109 @@
-# InsightPool — Employee Monitoring & Productivity Intelligence Platform
+# InsightPool — Employee Monitoring & Workforce Intelligence Platform
 
-An enterprise-grade, privacy-compliant Employee Monitoring and Workforce Analytics system with real-time telemetry, automated attendance tracking, desktop client agent, activity mining, and managerial reporting.
+Multi-tenant workforce monitoring, attendance, task tracking, and productivity analytics platform consisting of an Express/Prisma/Socket.IO backend, a React/Vite web portal, and an Electron desktop agent.
+
+> **Workspace Note:** The backend directory is spelled `employee-monitoirng-backend` in this repository. Do not rename it without updating root `package.json` and `Procfile`.
 
 ---
 
-## 🏛️ System Architecture
+## Repository Structure
 
-```
-employee-monitoring/
-├── agent-source/                   # Cross-platform desktop tracker agent (Electron + Native scripts)
-├── employee-monitoirng-backend/    # REST API & Socket.IO backend (Node.js, Express, Prisma ORM, MySQL)
-├── employee-monitoring-frontend/   # Web Management Portal (React 18, Vite, Tailwind CSS, Lucide)
-├── PROJECT_DOCUMENTATION/          # Full technical specifications, database schema, PRD, and architecture
-│   ├── database/                   # Database schemas and SQL dumps
-│   ├── guides/                     # Operational runbooks and git workflow guides
-│   ├── reports/                    # Diagnostic audit logs and synchronization reports
-│   ├── API_SPECIFICATION.md        # Complete REST API route documentation
-│   ├── ARCHITECTURE.md             # System design & micro-architecture
-│   ├── DATABASE.md                 # Data dictionary & relational models
-│   ├── FLOW.md                     # Data flow lifecycle
-│   ├── PRD.md                      # Product Requirements Document
-│   └── RULES.md                    # Core business & compliance rules
-├── .gitignore                      # Git ignore rules for node_modules, builds, and environments
-└── package.json                    # Monorepo root helper scripts
+```text
+insightfull/
+├── employee-monitoirng-backend/   # Node.js, Express 5, Prisma (MySQL), Socket.IO API
+├── employee-monitoring-frontend/  # React 18, Vite 5, Tailwind CSS, Zustand SPA
+├── agent-source/                  # Electron 29 desktop tracker ("Insightful Agent" v1.0.3)
+├── docs/                          # Verified architecture, PRD, DB, API, rules & handover docs
+├── .agents/                       # Antigravity workspace rules & reusable workflow skills
+├── PROJECT_DOCUMENTATION/         # Historical specs, SQL dump & audit reports
+├── AGENTS.md                      # Root AI agent workspace instructions
+├── Procfile                       # Railway/Heroku web process: cd employee-monitoirng-backend && npm start
+└── package.json                   # Root npm workspace scripts
 ```
 
 ---
 
-## ⚡ Core Features
+## Verified Core Capabilities
 
-- **Desktop Monitoring Agent (`agent-source`):**
-  - Native Windows/macOS background runner with system tray integration.
-  - Active window and application detection via PowerShell and native APIs.
-  - Idle time calculation and automated activity pulse.
-  - Periodic screen snapshots and video capture with privacy blurring.
-
-- **Real-Time Backend (`employee-monitoirng-backend`):**
-  - Real-time bidirectional WebSocket communication (Socket.IO).
-  - Multi-tenant organization isolation and Role-Based Access Control (RBAC: Admin, Manager, Employee).
-  - Automated session management (clock-in, clock-out, idle session resolution).
-  - Process mining directly-follows graph (DFG) calculation and bottleneck analytics.
-  - MySQL database with Prisma ORM migrations.
-
-- **Interactive Web Portal (`employee-monitoring-frontend`):**
-  - **Executive Dashboards:** Real-time metrics, active employees, app usage trends.
-  - **Device Management:** Registered desktop agents, online heartbeat status, approval workflows.
-  - **Screenshots & Activity:** Live screen streams, timestamped snapshots, keystroke/mouse activity.
-  - **Time & Attendance:** Automated time cards, shifts, overtime, and leave management.
-  - **6 Core Analytics Reports:** Work Type, Schedule Adherence, Workload Distribution, Apps & Websites, Office vs Remote, and Process Mining.
-  - **Payroll & Compliance:** Configurable salary structures, payslips, GDPR privacy controls, and screen blurring.
+- **Desktop Monitoring Agent (`agent-source/`, v1.0.3):**
+  - Windows/macOS/Linux Electron tray app with single-instance lock and OS login auto-start (`--hidden`).
+  - Active window/app detection every 3s via native scripts (`scripts/get-active-window.ps1`, `.swift`/`.js`, `.sh`).
+  - Idle monitoring every 5s (`60s` Passive, `120s` Warning, `180s` Idle prompt) and blacklist keyword violation capture.
+  - Periodic screenshot capture/upload (`60s` interval) and WebRTC live screen streaming (`live:request` / `live:offer` / `live:answer` / `live:candidate`).
+- **Backend API & Real-Time Engine (`employee-monitoirng-backend/`):**
+  - 48 Prisma models & 10 enums on MySQL (`prisma/schema.prisma`).
+  - JWT auth (`authMiddleware`), RBAC (`ADMIN`, `MANAGER`, `EMPLOYEE`), and DB-rehydrated user/org/role context.
+  - Socket.IO real-time rooms (`org_<id>`, `org_<id>_managers`, `employee_<id>`) for live status, activities, screenshots, idle alerts, and WebRTC signaling.
+  - Stale session auto-clockout scheduler (`60s` interval, 10+ min silence), PDF email report scheduler, and data cleanup service.
+- **Web Portal (`employee-monitoring-frontend/`):**
+  - Role-scoped portals (`/admin/*`, `/manager/*`, `/employee/*`) with `ProtectedRoute` and `DashboardLayout`.
+  - Dashboards, Real-Time Insights, Monitoring Agents (with Activity & Window Breakdown drawer), Screenshots + Live Screen WebRTC tab, Time & Attendance (Timesheets + Approvals), Kanban Tasks & single-task timer (`useTaskStore`), 6 Analytics Reports (including Process Mining), Payroll/Invoices, Compliance, and Settings.
 
 ---
 
-## 🚀 Getting Started
+## Prerequisites
 
-### Prerequisites
-- **Node.js**: v18.x or later (v20+ recommended)
-- **MySQL**: 8.0+
-- **npm** or **yarn**
+- **Node.js** v18+ (v20+ recommended)
+- **MySQL** 8.0+
+- **npm**
 
 ---
 
-### 1. Backend Setup
+## Local Development Setup
+
+### 1. Backend (`employee-monitoirng-backend`)
 
 ```bash
 cd employee-monitoirng-backend
-
-# Install dependencies
 npm install
-
-# Configure environment
-cp .env.example .env
-# Edit .env with your DATABASE_URL, JWT_SECRET, PORT, etc.
-
-# Run Prisma migrations & generate client
+# Configure .env with DATABASE_URL, JWT_SECRET, PORT (default 5000), FRONTEND_URL,
+# and optional CLOUDINARY_* / SMTP_* / JIRA_* / CLICKUP_* variables (see docs/HANDOVER.md)
 npx prisma generate
 npx prisma db push
-
-# Start the server
 npm run dev
 ```
 
-The backend server runs at `http://localhost:5000`.
+Health check: `GET http://localhost:5000/api/health`
 
----
-
-### 2. Frontend Setup
+### 2. Frontend (`employee-monitoring-frontend`)
 
 ```bash
 cd employee-monitoring-frontend
-
-# Install dependencies
 npm install
-
-# Configure environment
-cp .env.example .env
-# Set VITE_API_URL=http://localhost:5000/api (or live production URL)
-
-# Start development server
+# Configure .env with VITE_API_URL=http://localhost:5000/api
 npm run dev
-
-# Build for production
-npm run build
 ```
 
-The web application runs at `http://localhost:5173`.
+Default Vite dev URL: `http://localhost:5173` (or next available port such as `5174`).
 
----
-
-### 3. Desktop Tracker Agent Setup
+### 3. Desktop Agent (`agent-source`)
 
 ```bash
 cd agent-source
-
-# Install dependencies
 npm install
-
-# Run agent in development
-npm start
-
-# Build standalone Windows installer (.exe)
-npm run dist:win
+npm start          # Development run
+npm run build:win  # Runs prebuild.js + electron-builder --win (NSIS + portable)
 ```
 
----
+### Root Workspace Scripts
 
-## 📋 Root Helper Commands
-
-From the workspace root directory:
-```bash
-# Run frontend dev server
-npm run dev:frontend
-
-# Run backend dev server
-npm run dev:backend
-
-# Build frontend for production
-npm run build
-```
+From `d:\kiaan\insightfull`:
+- `npm run dev:backend` — starts backend (`npm --prefix employee-monitoirng-backend start`)
+- `npm run dev:frontend` — starts frontend Vite dev server
+- `npm run build` — runs `prisma generate` in backend
 
 ---
 
-## 🔒 Security & Privacy
+## Documentation Index
 
-- **Data Encryption:** TLS in transit, Bcrypt password hashing at rest.
-- **Privacy Controls:** Configurable screen blur modes (Full, PHI/PII Selective, or Disabled).
-- **Access Control:** Strict role-based permission boundaries across Admin, Manager, and Employee portals.
-
----
-
-## 📖 Documentation
-Detailed technical specifications, ER diagrams, and operational runbooks are located in the [`PROJECT_DOCUMENTATION/`](./PROJECT_DOCUMENTATION/) directory.
+| Document | Purpose |
+|---|---|
+| [`docs/PRD.md`](./docs/PRD.md) | Product scope, personas, verified vs. partial/planned features |
+| [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | System topology, Socket.IO, WebRTC signaling, sync & deployment |
+| [`docs/DATABASE.md`](./docs/DATABASE.md) | Verified Prisma MySQL schema (47 models, 10 enums, relations) |
+| [`docs/API.md`](./docs/API.md) | Complete mounted REST endpoints, RBAC & Socket.IO events |
+| [`docs/BUSINESS_RULES.md`](./docs/BUSINESS_RULES.md) | Attendance, idle thresholds, timers, productivity & privacy rules |
+| [`docs/TASKS.md`](./docs/TASKS.md) | Active backlog, technical debt & verification tasks |
+| [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) | Verified git history & recent architectural fixes |
+| [`docs/KNOWN_ISSUES.md`](./docs/KNOWN_ISSUES.md) | Verified bugs, security gaps, orphaned pages & tooling gaps |
+| [`docs/HANDOVER.md`](./docs/HANDOVER.md) | Environment variables, deployment topology, build & onboarding guide |

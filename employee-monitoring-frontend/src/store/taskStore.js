@@ -159,6 +159,12 @@ export const useTaskStore = create(
                 }
 
                 const now = Date.now();
+                const storedDuration = Number(state.taskDurations?.[task.id]) || 0;
+                const backendDuration = Number(
+                    task.actualSeconds ?? task.totalSeconds ?? (task.actualHours ? Math.round(Number(task.actualHours) * 3600) : 0)
+                ) || 0;
+                const priorSeconds = Math.max(0, storedDuration, backendDuration);
+
                 const taskPayload = {
                     id: task.id,
                     title: task.title || task.name || 'Untitled Task',
@@ -170,10 +176,10 @@ export const useTaskStore = create(
                     activeTask: taskPayload,
                     isRunning: true,
                     startTime: now,
-                    accumulatedElapsedSeconds: 0,
-                    lastLoggedSeconds: 0,
+                    accumulatedElapsedSeconds: priorSeconds,
+                    lastLoggedSeconds: priorSeconds,
                     assignedEmployeeId: employeeId,
-                    seconds: 0
+                    seconds: priorSeconds
                 });
 
                 startInternalTicker(set, get);
@@ -197,10 +203,9 @@ export const useTaskStore = create(
 
                 stopInternalTimers();
 
-                const prevDuration = (stoppedTask?.id && state.taskDurations?.[stoppedTask.id]) || 0;
                 const updatedDurations = stoppedTask?.id ? {
                     ...(state.taskDurations || {}),
-                    [stoppedTask.id]: prevDuration + finalSeconds
+                    [stoppedTask.id]: finalSeconds
                 } : (state.taskDurations || {});
 
                 // Optimistically stop the timer immediately so the UI responds instantly
@@ -361,7 +366,7 @@ export const useTaskStore = create(
             }
         }),
         {
-            name: 'dsp-task-timer-v1',
+            name: 'dsp-task-timer-v2',
             partialize: (state) => ({
                 activeTask: state.activeTask,
                 isRunning: state.isRunning,

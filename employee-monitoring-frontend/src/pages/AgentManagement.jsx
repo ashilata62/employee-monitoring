@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../store/authStore';
 import agentService from '../services/agentService';
 import { toast } from '../utils/toastManager';
 import { 
@@ -21,7 +23,10 @@ import {
     EyeOff,
     X,
     ChevronDown,
-    UserMinus
+    UserMinus,
+    Camera,
+    ExternalLink,
+    Loader2
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -31,6 +36,9 @@ const cn = (...inputs) => twMerge(clsx(inputs));
 // API_BASE_URL is now managed within services/apiClient.js
 
 export function AgentManagement() {
+    const navigate = useNavigate();
+    const { role } = useAuthStore();
+    const rolePath = role ? `/${role.toLowerCase()}` : '';
     const [agents, setAgents] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -39,6 +47,36 @@ export function AgentManagement() {
     const [editForm, setEditForm] = useState({ name: '', email: '', password: '' });
     const [showPassword, setShowPassword] = useState(false);
     const [activeDropdown, setActiveDropdown] = useState(null);
+    const [selectedAgent, setSelectedAgent] = useState(null);
+    const [detailData, setDetailData] = useState(null);
+    const [loadingDetails, setLoadingDetails] = useState(false);
+
+    const formatDuration = (secs = 0) => {
+        const s = Math.max(0, Math.round(Number(secs) || 0));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const rem = s % 60;
+        if (h > 0) return `${h}h ${m}m`;
+        if (m > 0) return `${m}m ${rem}s`;
+        return `${rem}s`;
+    };
+
+    const handleOpenDetails = async (agent) => {
+        if (!agent?.employeeId) return;
+        setSelectedAgent(agent);
+        setDetailData(null);
+        setLoadingDetails(true);
+        try {
+            const res = await agentService.getActivitySummary(agent.employeeId);
+            if (res?.success) {
+                setDetailData(res.data);
+            }
+        } catch (err) {
+            toast.error(err.userMessage || 'Failed to load employee activity details');
+        } finally {
+            setLoadingDetails(false);
+        }
+    };
 
     const fetchAgents = async () => {
         try {
@@ -231,7 +269,11 @@ export function AgentManagement() {
                                 ))
                             ) : filteredAgents.length > 0 ? (
                                 filteredAgents.map((agent) => (
-                                    <tr key={agent.id} className="bg-[#F5F1E9] dark:bg-[#1E2419] hover:bg-[#EAE2D3] dark:hover:bg-[#252B20] transition-colors border-b border-[#D6CDBC]/50">
+                                    <tr
+                                        key={agent.id}
+                                        onClick={() => handleOpenDetails(agent)}
+                                        className="bg-[#F5F1E9] dark:bg-[#1E2419] hover:bg-[#EAE2D3] dark:hover:bg-[#252B20] transition-colors border-b border-[#D6CDBC]/50 cursor-pointer"
+                                    >
                                         <td className="px-6 py-4">
                                             <span className="text-[10px] font-mono font-bold text-slate-400">{agent.id}</span>
                                         </td>
@@ -324,14 +366,14 @@ export function AgentManagement() {
                                                         {activeDropdown === agent.id && (
                                                             <div className="absolute right-0 mt-2 w-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                                                                 <button 
-                                                                    onClick={() => handleStatusUpdate(agent.id, 'active')}
+                                                                    onClick={(e) => { e.stopPropagation(); handleStatusUpdate(agent.id, 'active'); }}
                                                                     className="w-full flex items-center gap-2 px-4 py-3 text-left text-[11px] font-black uppercase tracking-wider text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors border-b border-slate-100 dark:border-slate-800"
                                                                 >
                                                                     <CheckCircle size={14} />
                                                                     Approve
                                                                 </button>
                                                                 <button 
-                                                                    onClick={() => handleStatusUpdate(agent.id, 'rejected')}
+                                                                    onClick={(e) => { e.stopPropagation(); handleStatusUpdate(agent.id, 'rejected'); }}
                                                                     className="w-full flex items-center gap-2 px-4 py-3 text-left text-[11px] font-black uppercase tracking-wider text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
                                                                 >
                                                                     <UserMinus size={14} />
@@ -342,14 +384,14 @@ export function AgentManagement() {
                                                     </div>
                                                 )}
                                                 <button 
-                                                    onClick={() => handleEdit(agent)}
+                                                    onClick={(e) => { e.stopPropagation(); handleEdit(agent); }}
                                                     className="p-2 bg-[#EEE8DD] hover:bg-[#E5DED2] text-[#B9955B] rounded-xl transition-all cursor-pointer"
                                                     title="Edit Agent"
                                                 >
                                                     <Edit3 size={14} />
                                                 </button>
                                                 <button 
-                                                    onClick={() => handleDelete(agent)}
+                                                    onClick={(e) => { e.stopPropagation(); handleDelete(agent); }}
                                                     className="p-2 bg-[#FAF3F2] hover:bg-[#F5E4E2] text-[#A84B4B] rounded-xl transition-all cursor-pointer"
                                                     title="Delete Employee & Agent"
                                                 >
@@ -462,6 +504,201 @@ export function AgentManagement() {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>,
+                document.body
+            )}
+
+            {/* Employee Activity & Window Breakdown Drawer */}
+            {selectedAgent && createPortal(
+                <div className="fixed inset-0 z-[9999] flex justify-end">
+                    <div
+                        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+                        onClick={() => setSelectedAgent(null)}
+                    />
+                    <div className="relative w-full max-w-lg bg-[#FBF9F5] dark:bg-[#1E2419] h-full shadow-2xl border-l border-[#D6CDBC] dark:border-[#384232] flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
+                        {/* Drawer Header */}
+                        <div className="px-6 py-5 bg-[#EEE8DD] dark:bg-[#252B20] border-b border-[#D6CDBC] dark:border-[#384232] flex items-center justify-between gap-4">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="h-11 w-11 rounded-2xl bg-[#30382B] text-[#FDFBF7] flex items-center justify-center font-bold text-base shrink-0">
+                                    {(selectedAgent.employee?.fullName || 'E').charAt(0).toUpperCase()}
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="font-serif text-lg font-bold text-[#29291F] dark:text-[#F5F1E9] truncate">
+                                        {selectedAgent.employee?.fullName || 'Employee'}
+                                    </h3>
+                                    <p className="text-[11px] text-[#777367] dark:text-[#B8B3A7] font-mono truncate">
+                                        {detailData?.email || selectedAgent.deviceId}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setSelectedAgent(null)}
+                                className="p-2 rounded-xl hover:bg-[#E5DDCF] dark:hover:bg-[#30382B] text-[#777367] transition cursor-pointer"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        {/* Drawer Body */}
+                        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                            {loadingDetails ? (
+                                <div className="py-20 flex flex-col items-center justify-center gap-3 text-[#777367]">
+                                    <Loader2 size={28} className="animate-spin text-[#B9955B]" />
+                                    <span className="text-xs font-bold uppercase tracking-wider">Loading activity &amp; window usage...</span>
+                                </div>
+                            ) : (
+                                <>
+                                    {/* Today's Summary Metrics */}
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div className="p-4 rounded-2xl bg-[#EEE8DD]/70 dark:bg-[#252B20] border border-[#D6CDBC] dark:border-[#384232]">
+                                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#777367] dark:text-[#B8B3A7]">Active Work Today</p>
+                                            <p className="text-xl font-black text-[#5E7D64] mt-1 tabular-nums">
+                                                {formatDuration(detailData?.summary?.totalActiveTime)}
+                                            </p>
+                                        </div>
+                                        <div className="p-4 rounded-2xl bg-[#EEE8DD]/70 dark:bg-[#252B20] border border-[#D6CDBC] dark:border-[#384232]">
+                                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#777367] dark:text-[#B8B3A7]">Idle Time Today</p>
+                                            <p className="text-xl font-black text-[#C98A3C] mt-1 tabular-nums">
+                                                {formatDuration(detailData?.summary?.totalIdleTime)}
+                                            </p>
+                                        </div>
+                                        <div className="p-4 rounded-2xl bg-[#EEE8DD]/70 dark:bg-[#252B20] border border-[#D6CDBC] dark:border-[#384232]">
+                                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#777367] dark:text-[#B8B3A7]">Productivity</p>
+                                            <p className="text-xl font-black text-[#29291F] dark:text-[#F5F1E9] mt-1 tabular-nums">
+                                                {detailData?.summary?.productivityPct ?? 0}%
+                                            </p>
+                                        </div>
+                                        <div className="p-4 rounded-2xl bg-[#EEE8DD]/70 dark:bg-[#252B20] border border-[#D6CDBC] dark:border-[#384232]">
+                                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#777367] dark:text-[#B8B3A7]">Idle Sessions</p>
+                                            <p className="text-xl font-black text-[#29291F] dark:text-[#F5F1E9] mt-1 tabular-nums">
+                                                {detailData?.summary?.idleSessionCount ?? 0}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {/* Current / Last Active Window */}
+                                    <div className="p-4 rounded-2xl bg-[#30382B] text-[#FDFBF7] space-y-1.5">
+                                        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#D3B98D]">
+                                            <span className="flex items-center gap-1.5">
+                                                <Monitor size={12} /> Current / Last Window
+                                            </span>
+                                            <span>{isOnline(selectedAgent.lastSeen) ? 'ONLINE' : 'OFFLINE'}</span>
+                                        </div>
+                                        <p className="text-sm font-bold truncate">
+                                            {detailData?.currentWindow?.appName || 'No active window recorded'}
+                                        </p>
+                                        <p className="text-xs text-[#C5CEBF] truncate">
+                                            {detailData?.currentWindow?.windowTitle || `Last seen: ${formatDate(selectedAgent.lastSeen)}`}
+                                        </p>
+                                    </div>
+
+                                    {/* Window & App Time Breakdown */}
+                                    <div className="space-y-3">
+                                        <h4 className="text-xs font-black uppercase tracking-wider text-[#777367] dark:text-[#B8B3A7] flex items-center gap-2">
+                                            <Activity size={14} className="text-[#B9955B]" />
+                                            Apps &amp; Windows Time Breakdown (Today)
+                                        </h4>
+                                        {(!detailData?.appBreakdown || detailData.appBreakdown.length === 0) ? (
+                                            <div className="p-5 rounded-2xl bg-[#EEE8DD]/50 dark:bg-[#252B20] border border-[#D6CDBC] dark:border-[#384232] text-xs text-[#777367] text-center">
+                                                No app/window activity logged yet today.
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-2.5">
+                                                {detailData.appBreakdown.map((item, idx) => (
+                                                    <div key={idx} className="p-3.5 rounded-xl bg-[#EEE8DD]/60 dark:bg-[#252B20] border border-[#D6CDBC]/80 dark:border-[#384232] space-y-2">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="text-xs font-bold text-[#29291F] dark:text-[#F5F1E9] truncate">
+                                                                {item.app}
+                                                            </span>
+                                                            <div className="flex items-center gap-2 shrink-0">
+                                                                <span className={cn(
+                                                                    "px-2 py-0.5 rounded text-[9px] font-black uppercase",
+                                                                    item.productivity === 'PRODUCTIVE'
+                                                                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                                                                        : item.productivity === 'UNPRODUCTIVE'
+                                                                            ? "bg-rose-500/15 text-rose-700 dark:text-rose-400"
+                                                                            : "bg-slate-500/15 text-slate-600 dark:text-slate-400"
+                                                                )}>
+                                                                    {item.productivity}
+                                                                </span>
+                                                                <span className="text-xs font-black text-[#29291F] dark:text-[#F5F1E9] tabular-nums">
+                                                                    {formatDuration(item.durationSeconds)}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                        <div className="h-1.5 w-full bg-[#D6CDBC]/50 dark:bg-[#1E2419] rounded-full overflow-hidden">
+                                                            <div
+                                                                className={cn(
+                                                                    "h-full rounded-full",
+                                                                    item.productivity === 'PRODUCTIVE' ? "bg-[#5E7D64]" : item.productivity === 'UNPRODUCTIVE' ? "bg-[#A84B4B]" : "bg-[#B9955B]"
+                                                                )}
+                                                                style={{ width: `${Math.max(4, item.percentage)}%` }}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Recent Idle Sessions */}
+                                    <div className="space-y-3">
+                                        <h4 className="text-xs font-black uppercase tracking-wider text-[#777367] dark:text-[#B8B3A7] flex items-center gap-2">
+                                            <Clock size={14} className="text-[#C98A3C]" />
+                                            Recent Idle Sessions (Today)
+                                        </h4>
+                                        {(!detailData?.recentSessions || detailData.recentSessions.length === 0) ? (
+                                            <div className="p-4 rounded-2xl bg-[#EEE8DD]/50 dark:bg-[#252B20] border border-[#D6CDBC] dark:border-[#384232] text-xs text-[#777367] text-center">
+                                                No idle sessions recorded today.
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-2">
+                                                {detailData.recentSessions.map((sess) => (
+                                                    <div key={sess.id} className="flex items-center justify-between p-3 rounded-xl bg-[#EEE8DD]/60 dark:bg-[#252B20] border border-[#D6CDBC]/80 dark:border-[#384232] text-xs">
+                                                        <div>
+                                                            <p className="font-bold text-[#29291F] dark:text-[#F5F1E9]">
+                                                                {new Date(sess.idleStartTime || sess.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                            </p>
+                                                            <p className="text-[10px] text-[#777367] uppercase">{sess.status || 'RECORDED'}</p>
+                                                        </div>
+                                                        <span className="font-black text-[#C98A3C] tabular-nums">
+                                                            {formatDuration(sess.idleDuration)}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                </>
+                            )}
+                        </div>
+
+                        {/* Drawer Footer Actions */}
+                        <div className="p-4 bg-[#EEE8DD] dark:bg-[#252B20] border-t border-[#D6CDBC] dark:border-[#384232] flex items-center gap-3">
+                            <button
+                                onClick={() => {
+                                    const empId = selectedAgent.employeeId;
+                                    setSelectedAgent(null);
+                                    navigate(`${rolePath}/screenshots?employee=${empId}`);
+                                }}
+                                className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#30382B] hover:bg-[#3C4536] text-[#FDFBF7] text-xs font-bold uppercase tracking-wider transition cursor-pointer"
+                            >
+                                <Camera size={14} className="text-[#D3B98D]" />
+                                <span>Screenshots</span>
+                            </button>
+                            <button
+                                onClick={() => {
+                                    const empId = selectedAgent.employeeId;
+                                    setSelectedAgent(null);
+                                    navigate(`${rolePath}/employees/${empId}`);
+                                }}
+                                className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#B9955B] hover:bg-[#A17D45] text-white text-xs font-bold uppercase tracking-wider transition cursor-pointer"
+                            >
+                                <ExternalLink size={14} />
+                                <span>Full Profile</span>
+                            </button>
+                        </div>
                     </div>
                 </div>,
                 document.body

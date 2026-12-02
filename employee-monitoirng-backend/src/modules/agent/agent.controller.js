@@ -1018,25 +1018,69 @@ const getActivitySummary = async (req, res) => {
         });
         if (!employee) return errorResponse(res, 'Employee not found', 404);
 
-        const idleSessions = await prisma.idleSession.findMany({
-            where: {
-                employeeId,
-                createdAt: { gte: todayStart }
-            },
-            orderBy: { createdAt: 'asc' }
-        });
-
-        const activityLogs = await prisma.activityLog.findMany({
-            where: {
-                employeeId,
-                timestamp: { gte: todayStart }
-            }
-        });
+        const [idleSessions, activityLogs, appUsageLogs, latestLive] = await Promise.all([
+            prisma.idleSession.findMany({
+                where: {
+                    employeeId,
+                    createdAt: { gte: todayStart }
+                },
+                orderBy: { createdAt: 'desc' }
+            }),
+            prisma.activityLog.findMany({
+                where: {
+                    employeeId,
+                    timestamp: { gte: todayStart }
+                },
+                orderBy: { timestamp: 'asc' }
+            }),
+            prisma.appUsageLog.findMany({
+                where: {
+                    employeeId,
+                    timestamp: { gte: todayStart }
+                }
+            }).catch(() => []),
+            prisma.liveActivity.findFirst({
+                where: { employeeId },
+                orderBy: { updatedAt: 'desc' }
+            }).catch(() => null)
+        ]);
 
         const totalIdleTime = idleSessions.reduce((acc, s) => acc + (s.idleDuration || 0), 0);
         const totalActiveTime = activityLogs
-            .filter(l => l.productivity === 'PRODUCTIVE' || l.activityType === 'ACTIVE')
+            .filter(l => l.activityType === 'ACTIVE')
             .reduce((acc, l) => acc + (l.duration || 0), 0);
+        const totalProductiveTime = activityLogs
+            .filter(l => l.productivity === 'PRODUCTIVE')
+            .reduce((acc, l) => acc + (l.duration || 0), 0);
+        const totalLoggedSec = activityLogs.reduce((acc, l) => acc + (l.duration || 0), 0);
+        const productivityPct = totalLoggedSec > 0 ? Math.min(100, Math.round((totalProductiveTime / totalLoggedSec) * 100)) : 0;
+
+        // Build per-app / per-window time breakdown
+        const appMap = new Map();
+        const addAppEntry = (name, dur, productivity) => {
+            const key = (name || '').trim();
+            if (!key || key === 'Away from Computer (Idle)' || key === 'Work Session') return;
+            const prev = appMap.get(key) || { app: key, durationSeconds: 0, productivity: productivity || 'NEUTRAL' };
+            prev.durationSeconds += Number(dur || 0);
+            if (productivity) prev.productivity = productivity;
+            appMap.set(key, prev);
+        };
+
+        if (appUsageLogs.length > 0) {
+            appUsageLogs.forEach(u => addAppEntry(u.appName || u.domain, u.duration, u.productivity));
+        } else {
+            activityLogs.forEach(l => addAppEntry(l.appWebsite, l.duration, l.productivity));
+        }
+
+        const totalAppSec = Array.from(appMap.values()).reduce((sum, item) => sum + item.durationSeconds, 0);
+        const appBreakdown = Array.from(appMap.values())
+            .filter(item => item.durationSeconds > 0)
+            .sort((a, b) => b.durationSeconds - a.durationSeconds)
+            .slice(0, 15)
+            .map(item => ({
+                ...item,
+                percentage: totalAppSec > 0 ? Math.round((item.durationSeconds / totalAppSec) * 100) : 0
+            }));
 
         const firstActivity = activityLogs.length > 0 ? activityLogs[0].timestamp : employee.lastActiveAt;
         const lastActivity = employee.lastActiveAt || (activityLogs.length > 0 ? activityLogs[activityLogs.length - 1].timestamp : null);
@@ -1044,20 +1088,28 @@ const getActivitySummary = async (req, res) => {
         return successResponse(res, {
             employeeId,
             fullName: employee.fullName,
+            email: employee.email,
             status: employee.status,
             lastActiveAt: employee.lastActiveAt,
             idleStartTime: employee.idleStartTime,
             agentConnected: employee.agent?.status === 'active',
+            currentWindow: latestLive ? {
+                appName: latestLive.appName,
+                windowTitle: latestLive.windowTitle,
+                updatedAt: latestLive.updatedAt
+            } : null,
             summary: {
                 totalActiveTime,
                 totalIdleTime,
                 totalBreakTime: 0,
+                productivityPct,
                 idleSessionCount: idleSessions.length,
                 notificationsSent: idleSessions.filter(s => !!s.notificationType).length,
                 firstActivityTime: firstActivity,
                 lastActivityTime: lastActivity
             },
-            recentSessions: idleSessions.slice(-10)
+            appBreakdown,
+            recentSessions: idleSessions.slice(0, 10)
         }, 'Activity summary generated successfully');
     } catch (error) {
         console.error('getActivitySummary error:', error);
