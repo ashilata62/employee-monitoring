@@ -16,6 +16,10 @@ const payrollService = {
     createInvoice: async (invoiceData) => {
         const response = await api.post('/payroll/invoices', invoiceData);
         return response.data;
+    },
+    emailSlip: async (slipData) => {
+        const response = await api.post('/payroll/email-slip', slipData);
+        return response.data;
     }
 };
 

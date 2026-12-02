@@ -48,7 +48,10 @@ import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
 import api from '../services/apiClient';
+import payrollService from '../services/payrollService';
 import { toast } from '../utils/toastManager';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 const cn = (...inputs) => twMerge(clsx(inputs));
 
@@ -103,6 +106,7 @@ export function Payroll() {
     }, [summary?.monthlyTrends, summary?.totalPayroll, summary?.totalHours]);
 
     const [selectedPayslip, setSelectedPayslip] = useState(null);
+    const [isSendingSlip, setIsSendingSlip] = useState(false);
     const [activeTab, setActiveTab] = useState('payroll'); // payroll, invoices
     const [searchQuery, setSearchQuery] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
@@ -186,55 +190,80 @@ export function Payroll() {
     };
 
     const handleDownloadReports = () => {
-        const headers = ['Employee', 'Role', 'Period', 'Total Hours', 'Overtime', 'Gross Pay', 'Status'];
+        const doc = new jsPDF();
+        const dateStr = new Date().toISOString().split('T')[0];
+
+        doc.setFontSize(16);
+        doc.text('Payroll Consolidated Report', 14, 18);
+        doc.setFontSize(10);
+        doc.setTextColor(100);
+        doc.text(`Generated on: ${dateStr}`, 14, 25);
+
+        const headers = [['Employee', 'Role', 'Period', 'Total Hours', 'Overtime', 'Gross Pay', 'Status']];
         const rows = payrollTimesheets.map(p => [
             p.employee,
             p.role,
             p.period || 'Current',
             `${p.totalHours}h`,
             `${p.overTime || 0}h`,
-            typeof p.grossPay === 'string' ? p.grossPay.replace('$', '').replace(',', '') : p.grossPay,
+            typeof p.grossPay === 'string' ? p.grossPay : `$${(p.grossPay || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
             p.status
         ]);
 
-        const content = headers.join(",") + "\n" + rows.map(e => e.join(",")).join("\n");
-        const blob = new Blob([content], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.setAttribute("href", url);
-        link.setAttribute("download", `payroll_consolidated_report_${new Date().toISOString().split('T')[0]}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        autoTable(doc, {
+            head: headers,
+            body: rows,
+            startY: 32,
+            styles: { fontSize: 9 },
+            headStyles: { fillColor: [48, 56, 43] }
+        });
 
-        addNotification("Payroll report downloaded successfully.", "success");
+        doc.save(`payroll_consolidated_report_${dateStr}.pdf`);
+        addNotification("Payroll report downloaded as PDF.", "success");
     };
 
     const handleDownloadIndividualPayslip = (payslip) => {
-        const headers = ['Field', 'Details'];
+        const doc = new jsPDF();
+        const dateStr = new Date().toISOString().split('T')[0];
+
+        doc.setFontSize(18);
+        doc.text('Employee Payslip', 14, 20);
+        doc.setFontSize(10);
+        doc.setTextColor(100);
+        doc.text(`Employee: ${payslip.employee} (${payslip.role}${payslip.team ? ` • ${payslip.team}` : ''})`, 14, 28);
+        doc.text(`Generated on: ${dateStr}`, 14, 34);
+
+        const grossFormatted = typeof payslip.grossPay === 'string'
+            ? payslip.grossPay
+            : `$${(payslip.grossPay || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const deductionsFormatted = `-$${(payslip.deductions || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const netFormatted = payslip.netPay !== undefined
+            ? `$${(payslip.netPay || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : grossFormatted;
+
         const rows = [
             ['Employee', payslip.employee],
             ['Role', payslip.role],
             ['Period', payslip.period || 'Current'],
+            ['Hourly Rate', `$${(payslip.hourlyRate || 0).toLocaleString()}/hr`],
             ['Total Hours', `${payslip.totalHours}h`],
             ['Overtime', `${payslip.overTime || 0}h`],
-            ['Gross Pay', typeof payslip.grossPay === 'string' ? payslip.grossPay : `$${payslip.grossPay?.toLocaleString()}`],
-            ['Deductions', payslip.deductions ? `-$${payslip.deductions.toLocaleString()}` : '-$0'],
-            ['Net Payable', payslip.netPay ? `$${payslip.netPay.toLocaleString()}` : (typeof payslip.grossPay === 'string' ? payslip.grossPay : `$${payslip.grossPay?.toLocaleString()}`)],
+            ['Gross Pay', grossFormatted],
+            ['Tax Deductions (20%)', deductionsFormatted],
+            ['Net Payable', netFormatted],
             ['Status', payslip.status]
         ];
 
-        const content = headers.join(",") + "\n" + rows.map(e => e.join(",")).join("\n");
-        const blob = new Blob([content], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.setAttribute("href", url);
-        link.setAttribute("download", `payslip_${payslip.employee.replace(/\s+/g, '_')}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        autoTable(doc, {
+            head: [['Field', 'Details']],
+            body: rows,
+            startY: 42,
+            styles: { fontSize: 10 },
+            headStyles: { fillColor: [48, 56, 43] }
+        });
 
-        addNotification(`Payslip for ${payslip.employee} downloaded.`, "success");
+        doc.save(`payslip_${payslip.employee.replace(/\s+/g, '_')}.pdf`);
+        addNotification(`Payslip for ${payslip.employee} downloaded as PDF.`, "success");
     };
 
     // Calculate Stats
@@ -326,7 +355,7 @@ export function Payroll() {
                     </div>
 
                     {/* Employee Payroll List */}
-                    <div className="lg:col-span-3 rounded-2xl border border-[#D6CDBC] bg-[#EEE8DD] overflow-hidden dark:border-[#384232] dark:bg-[#252B20] shadow-warm-xs">
+                    <div className="lg:col-span-3 rounded-2xl border border-[#D6CDBC] bg-[#EEE8DD] overflow-visible dark:border-[#384232] dark:bg-[#252B20] shadow-warm-xs">
                         <div className="p-4 md:p-6 border-b border-[#D6CDBC] dark:border-[#384232] bg-[#E5DDCF]/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                             <h3 className="text-base md:text-lg font-bold">Employee Timesheets & Payslips</h3>
                             <div className="relative w-full sm:w-64">
@@ -386,13 +415,28 @@ export function Payroll() {
                                                 ${(row.grossPay || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                             </td>
                                             <td className="px-0 py-2 md:px-6 md:py-4 block md:table-cell">
-                                                <span className={cn("inline-flex items-center gap-1.5 px-3 py-1.5 md:px-2.5 md:py-1 rounded-lg text-[9px] md:text-[10px] font-black uppercase tracking-widest md:tracking-wide", row.status === 'Ready'
-                                                    ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20"
-                                                    : "bg-amber-50 text-amber-600 dark:bg-amber-900/20"
-                                                )}>
-                                                    {row.status === 'Ready' ? <CheckCircle2 size={12} /> : <Timer size={12} />}
-                                                    {row.status}
-                                                </span>
+                                                {(() => {
+                                                    const isRejected = row.timesheetStatus === 'REJECTED';
+                                                    const isApproved = row.status === 'Approved' || row.status === 'Ready';
+                                                    const isNoHours = row.status === 'No Hours';
+
+                                                    const badgeClass = isRejected
+                                                        ? "bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-900/25 dark:text-rose-400 dark:border-rose-800/40"
+                                                        : isApproved
+                                                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/25 dark:text-emerald-400 dark:border-emerald-800/40"
+                                                        : isNoHours
+                                                        ? "bg-slate-100 text-slate-500 border border-slate-200 dark:bg-slate-800/50 dark:text-slate-400 dark:border-slate-700/50"
+                                                        : "bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-900/25 dark:text-amber-400 dark:border-amber-800/40";
+
+                                                    const Icon = isRejected ? X : isApproved ? CheckCircle2 : isNoHours ? Clock : Timer;
+
+                                                    return (
+                                                        <span className={cn("inline-flex items-center gap-1.5 px-3 py-1.5 md:px-2.5 md:py-1 rounded-lg text-[9px] md:text-[10px] font-black uppercase tracking-widest md:tracking-wide", badgeClass)}>
+                                                            <Icon size={12} />
+                                                            {isRejected ? 'Rejected' : row.status}
+                                                        </span>
+                                                    );
+                                                })()}
                                             </td>
                                             <td className="px-0 py-3 md:px-6 md:py-4 text-right block md:table-cell">
                                                 <button
@@ -670,19 +714,47 @@ export function Payroll() {
                             {/* Actions */}
                             <div className="grid grid-cols-1 pt-1">
                                 <button
-                                    onClick={() => {
-                                        addNotification("Payslip email sent successfully", "success");
-                                        if (socket) {
-                                            socket.emit('admin:notify_employee', {
+                                    disabled={isSendingSlip}
+                                    onClick={async () => {
+                                        if (!selectedPayslip?.id || isSendingSlip) return;
+                                        setIsSendingSlip(true);
+                                        try {
+                                            const res = await payrollService.emailSlip({
                                                 employeeId: selectedPayslip.id,
-                                                title: `Your payslip for ${selectedPayslip.period || 'current period'} has been sent`,
-                                                type: 'success'
+                                                period: selectedPayslip.period,
+                                                totalHours: selectedPayslip.totalHours,
+                                                overTime: selectedPayslip.overTime,
+                                                hourlyRate: selectedPayslip.hourlyRate,
+                                                grossPay: selectedPayslip.grossPay,
+                                                deductions: selectedPayslip.deductions,
+                                                netPay: selectedPayslip.netPay,
+                                                status: selectedPayslip.status
                                             });
+                                            const data = res?.data;
+                                            if (data?.sent) {
+                                                addNotification(`Payslip email sent to ${data.email}`, "success");
+                                            } else if (data?.simulated) {
+                                                addNotification(`Payslip logged for ${data.email} (SMTP not configured)`, "info");
+                                            } else {
+                                                addNotification(data?.error || "Payslip notification sent", "info");
+                                            }
+                                            if (socket) {
+                                                socket.emit('admin:notify_employee', {
+                                                    employeeId: selectedPayslip.id,
+                                                    title: `Your payslip for ${selectedPayslip.period || 'current period'} has been sent`,
+                                                    type: 'success'
+                                                });
+                                            }
+                                        } catch (err) {
+                                            addNotification(err.response?.data?.message || err.message || "Failed to send payslip email", "alert");
+                                        } finally {
+                                            setIsSendingSlip(false);
                                         }
                                     }}
-                                    className="py-3 rounded-xl border border-[#E5DED2] dark:border-[#384232] bg-[#EEE8DD]/40 dark:bg-[#252B20] text-[#29291F] dark:text-[#F5F1E9] hover:bg-[#EEE8DD] dark:hover:bg-[#2E3727] font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-warm-xs active:scale-95"
+                                    className="py-3 rounded-xl border border-[#E5DED2] dark:border-[#384232] bg-[#EEE8DD]/40 dark:bg-[#252B20] text-[#29291F] dark:text-[#F5F1E9] hover:bg-[#EEE8DD] dark:hover:bg-[#2E3727] font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-warm-xs active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                                 >
-                                    <Send size={14} className="text-[#C9A96E]" /> Email Slip
+                                    {isSendingSlip ? <Loader2 size={14} className="animate-spin text-[#C9A96E]" /> : <Send size={14} className="text-[#C9A96E]" />}
+                                    {isSendingSlip ? 'Sending...' : 'Email Slip'}
                                 </button>
                             </div>
                         </div>

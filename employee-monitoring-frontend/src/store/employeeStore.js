@@ -76,9 +76,10 @@ export const useEmployeeStore = create((set, get) => ({
             const updatedEmployee = response.data;
             set((state) => ({
                 employees: state.employees.map((emp) =>
-                    emp.id === id ? { ...emp, ...updatedEmployee, name: updatedEmployee.fullName || emp.name } : emp
+                    emp.id === id ? { ...emp, ...updatedEmployee, name: updatedEmployee.fullName || updatedEmployee.name || emp.name } : emp
                 )
             }));
+            get().fetchEmployees().catch(() => {});
             toast.success('Employee updated successfully');
             return response;
         } catch (error) {
