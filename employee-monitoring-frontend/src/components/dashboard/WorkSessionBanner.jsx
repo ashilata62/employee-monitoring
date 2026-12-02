@@ -1,16 +1,42 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { useSessionTimer } from '../../hooks/useLiveTime';
 import { formatSecondsToHMS } from '../../utils/timeFormat';
 import { MonitorCheck, MonitorOff, LogIn, LogOut, Video, VideoOff, Clock } from 'lucide-react';
 import { toast } from '../../utils/toastManager';
+import api from '../../services/apiClient';
 
 export function WorkSessionBanner() {
     const { user, isClockedIn, clockIn, clockOut, isOnBreak, isIdlePaused, toggleBreak, activeAttendance, isTrackerActive, setTrackerActive } = useAuthStore();
     const elapsedSeconds = useSessionTimer();
     const [isLoading, setIsLoading] = useState(false);
+    const [isDesktopAgentOnline, setIsDesktopAgentOnline] = useState(false);
 
-    const isAgentActive = isTrackerActive || user?.agentStatus === 'active';
+    useEffect(() => {
+        const empId = user?.employeeId || user?.id;
+        if (!empId) return;
+
+        let cancelled = false;
+        const checkDesktopAgent = async () => {
+            try {
+                const res = await api.get(`/agent/status/${empId}`, { skipToast: true });
+                if (!cancelled) {
+                    setIsDesktopAgentOnline(Boolean(res.data?.data?.active));
+                }
+            } catch {
+                if (!cancelled) setIsDesktopAgentOnline(false);
+            }
+        };
+
+        checkDesktopAgent();
+        const interval = setInterval(checkDesktopAgent, 30000);
+        return () => {
+            cancelled = true;
+            clearInterval(interval);
+        };
+    }, [user?.employeeId, user?.id]);
+
+    const isAgentActive = isTrackerActive || isDesktopAgentOnline;
 
     const formatTime = (totalSeconds) => formatSecondsToHMS(totalSeconds);
 
@@ -68,10 +94,15 @@ export function WorkSessionBanner() {
 
                 {/* Status badge */}
                 <div className="flex items-center flex-wrap justify-center sm:justify-end gap-2">
-                    {isAgentActive ? (
+                    {isDesktopAgentOnline ? (
                         <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4F7F4] text-[#5E7D64] border border-[#C8DAC8] text-xs font-bold uppercase tracking-wider">
                             <span className="w-1.5 h-1.5 rounded-full bg-[#5E7D64] animate-pulse" />
-                            Tracker Active
+                            Desktop Agent Active
+                        </span>
+                    ) : isTrackerActive ? (
+                        <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4F7F4] text-[#5E7D64] border border-[#C8DAC8] text-xs font-bold uppercase tracking-wider">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#5E7D64] animate-pulse" />
+                            Web Tracker Active
                         </span>
                     ) : (
                         <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EEE8DD] text-[#777367] text-xs font-bold uppercase tracking-wider">
@@ -143,24 +174,26 @@ export function WorkSessionBanner() {
                     </button>
                 )}
 
-                {/* Start / Stop Tracker (Screen Share + Recording) */}
-                {!isAgentActive ? (
-                    <button
-                        onClick={handleStartTracker}
-                        className="w-full sm:w-auto justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#5E7D64] hover:bg-[#4A6B53] text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
-                    >
-                        <MonitorCheck size={15} />
-                        Start Tracker
-                        <span className="ml-1 text-[9px] bg-white/20 rounded-md px-1.5 py-0.5 font-bold uppercase tracking-wider">+ Recording</span>
-                    </button>
-                ) : (
-                    <button
-                        onClick={handleStopTracker}
-                        className="w-full sm:w-auto justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#A84B4B] hover:bg-[#8E3B3B] text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
-                    >
-                        <MonitorOff size={15} />
-                        Stop Tracker
-                    </button>
+                {/* Start / Stop Web Tracker (Only shown as fallback when Desktop Agent is offline) */}
+                {!isDesktopAgentOnline && (
+                    !isTrackerActive ? (
+                        <button
+                            onClick={handleStartTracker}
+                            className="w-full sm:w-auto justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#5E7D64] hover:bg-[#4A6B53] text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
+                        >
+                            <MonitorCheck size={15} />
+                            Start Tracker
+                            <span className="ml-1 text-[9px] bg-white/20 rounded-md px-1.5 py-0.5 font-bold uppercase tracking-wider">+ Recording</span>
+                        </button>
+                    ) : (
+                        <button
+                            onClick={handleStopTracker}
+                            className="w-full sm:w-auto justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#A84B4B] hover:bg-[#8E3B3B] text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
+                        >
+                            <MonitorOff size={15} />
+                            Stop Tracker
+                        </button>
+                    )
                 )}
             </div>
 

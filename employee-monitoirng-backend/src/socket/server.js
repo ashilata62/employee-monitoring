@@ -312,13 +312,31 @@ const initSocketServer = (server) => {
             }
         });
 
-        socket.on('disconnect', () => {
+        socket.on('disconnect', async () => {
             logger.info(`Socket disconnected: ${socket.id}`);
             
             if (employeeId) {
                 const session = liveSessions.get(employeeId);
                 if (session && session.socketId === socket.id) {
                     liveSessions.delete(employeeId);
+
+                    // Do not mark OFFLINE if employee still has another active socket (e.g. desktop agent + browser tab)
+                    // or has an open attendance session (clock-out / stale sweep handles offline transition cleanly).
+                    try {
+                        const remainingSockets = await io.in(`employee_${employeeId}`).fetchSockets();
+                        if (remainingSockets.length > 0) {
+                            return;
+                        }
+                        const openAttendance = await prisma.attendance.findFirst({
+                            where: { employeeId, clockOut: null },
+                            select: { id: true }
+                        });
+                        if (openAttendance) {
+                            return;
+                        }
+                    } catch (e) {
+                        // Fall through to status check
+                    }
                     
                     // Guard: Don't emit OFFLINE if already DEACTIVATED
                     if (session.status !== 'DEACTIVATED') {
@@ -327,8 +345,6 @@ const initSocketServer = (server) => {
                             status: 'OFFLINE'
                         });
                     }
-
-                    // Clock-out is handled by 10-minute agent silence (attendanceSession sweep), not socket disconnect
                 }
             }
         });

@@ -317,30 +317,25 @@ export function RealTimeProvider({ children }) {
 
                         const name = emp.fullName || emp.name || 'Unknown User';
                         const st = (emp.status || 'offline').toLowerCase();
-                        const existingStatus = (existing?.status || '').toLowerCase();
-                        const isExplicitlyOffline = st === 'offline' || 
-                                                    emp.isClockedIn === false || 
-                                                    existingStatus === 'offline' || 
-                                                    existing?.isOnline === false ||
-                                                    existing?.isClockedIn === false;
 
-                        // Accurate status resolution with real-time break resumption support
+                        // Use authoritative backend status derived from DB attendance & agent state
                         let normalizedStatus = 'offline';
-                        if (isExplicitlyOffline) {
+                        if (st === 'deactivated') {
+                            normalizedStatus = 'deactivated';
+                        } else if (st === 'offline' || emp.isClockedIn === false) {
                             normalizedStatus = 'offline';
-                        } else if (st === 'break' || (existing && existing.isOnBreak)) {
+                        } else if (st === 'break') {
                             normalizedStatus = 'break';
-                        } else if (st === 'idle' || st === 'afk' || (existing && existing.isIdle)) {
+                        } else if (st === 'idle' || st === 'afk') {
                             normalizedStatus = 'idle';
-                        } else if (st === 'online' || (existing && existing.status === 'online')) {
+                        } else if (st === 'online' || st === 'active') {
                             normalizedStatus = 'online';
-                        } else {
-                            normalizedStatus = 'offline';
                         }
 
                         const isNowIdle = normalizedStatus === 'idle';
                         const isNowBreak = normalizedStatus === 'break';
                         const isNowOnline = normalizedStatus === 'online';
+                        const isPresentToday = Boolean(emp.isPresentToday || isNowOnline || isNowIdle || isNowBreak);
 
                         return {
                             ...emp,
@@ -349,6 +344,7 @@ export function RealTimeProvider({ children }) {
                             team: emp.team?.name || emp.team || 'General',
                             status: normalizedStatus,
                             accountStatus: st,
+                            isPresentToday,
                             isIdle: isNowIdle,
                             isOnBreak: isNowBreak,
                             idleTime: isNowIdle ? (existing?.idleTime || 60) : 0,
