@@ -27,12 +27,33 @@ async function assertManagerTeamScope(req, targetEmployeeId, organizationId) {
     return { allowed: true };
 }
 
+function hasValidGpsCoords(body = {}) {
+    const lat = body?.latitude;
+    const lng = body?.longitude;
+    return (
+        lat !== null &&
+        lat !== undefined &&
+        lng !== null &&
+        lng !== undefined &&
+        lat !== '' &&
+        lng !== '' &&
+        Number.isFinite(Number(lat)) &&
+        Number.isFinite(Number(lng)) &&
+        Math.abs(Number(lat)) <= 90 &&
+        Math.abs(Number(lng)) <= 180
+    );
+}
+
 const attendanceController = {
     clockIn: async (req, res) => {
         try {
             // Fix: Extract employeeId directly from token payload instead of aliasing user.id
             const { employeeId } = req.user;
             if (!employeeId) throw new Error('User is not linked to an employee profile');
+
+            if (!hasValidGpsCoords(req.body)) {
+                return errorResponse(res, 'GPS location is required to Clock In. Please enable Location permission and device GPS.', 400);
+            }
             
             const organizationId = await getOrganizationId(req);
             const attendance = await attendanceService.clockIn(employeeId, organizationId, req.body || {});
@@ -55,6 +76,10 @@ const attendanceController = {
         try {
             const { employeeId } = req.user;
             if (!employeeId) throw new Error('User is not linked to an employee profile');
+
+            if (!hasValidGpsCoords(req.body)) {
+                return errorResponse(res, 'GPS location is required to Clock Out. Please enable Location permission and device GPS.', 400);
+            }
             
             const attendance = await attendanceService.clockOut(employeeId, null, req.body || {});
             return successResponse(res, attendance, 'Clocked out successfully');

@@ -1,15 +1,41 @@
 import apiClient from './apiClient';
 import { captureCurrentPosition } from '../utils/gpsCapture';
 
+function assertGpsCaptured(payload, actionLabel) {
+    if (
+        payload &&
+        payload.locationStatus === 'CAPTURED' &&
+        typeof payload.latitude === 'number' &&
+        typeof payload.longitude === 'number' &&
+        Number.isFinite(payload.latitude) &&
+        Number.isFinite(payload.longitude)
+    ) {
+        return;
+    }
+
+    if (payload?.locationStatus === 'PERMISSION_DENIED') {
+        throw new Error(`Location permission is denied. Please allow Location access in browser site settings to ${actionLabel}.`);
+    }
+    if (payload?.locationStatus === 'INSECURE_CONTEXT') {
+        throw new Error(`GPS requires HTTPS or localhost. Cannot ${actionLabel} on an insecure connection.`);
+    }
+    if (payload?.locationStatus === 'TIMEOUT') {
+        throw new Error(`GPS request timed out. Please turn on device Location/GPS and try again to ${actionLabel}.`);
+    }
+    throw new Error(`GPS location is unavailable. Please turn on device Location/GPS and allow browser permission to ${actionLabel}.`);
+}
+
 const attendanceService = {
     clockIn: async (gpsPayload) => {
         const payload = gpsPayload ?? (await captureCurrentPosition());
+        assertGpsCaptured(payload, 'Clock In');
         const res = await apiClient.post('/attendance/clock-in', payload);
         return res.data;
     },
 
     clockOut: async (gpsPayload) => {
         const payload = gpsPayload ?? (await captureCurrentPosition());
+        assertGpsCaptured(payload, 'Clock Out');
         const res = await apiClient.post('/attendance/clock-out', payload);
         return res.data;
     },
