@@ -65,83 +65,79 @@ export function WorkloadDistributionSettings() {
     };
 
     const tabs = [
-        { id: 'location-insights', label: 'Location Insights', icon: Building, path: `${rolePath}/settings/reports/location-insights` },
         { id: 'workload-distribution', label: 'Workload Distribution', icon: PieChart, path: `${rolePath}/settings/reports/workload-distribution` }
     ];
 
     const currentTab = 'workload-distribution';
 
     return (
-        <div className="max-w-4xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+        <div className="max-w-4xl mx-auto space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500">
             {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
                     <button
                         onClick={handleBack}
-                        className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-all hover:scale-105 active:scale-95 shadow-sm"
+                        className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-all active:scale-95 shadow-sm cursor-pointer"
                     >
-                        <ChevronLeft size={20} />
+                        <ChevronLeft size={16} />
                     </button>
                     <div>
-                        <nav className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">
+                        <nav className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">
                             <span className="hover:text-slate-600 transition-colors cursor-pointer" onClick={() => navigate(`${rolePath}/settings`)}>Settings</span>
                             <span>/</span>
                             <span className="text-primary-600">Reports</span>
                         </nav>
-                        <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">Configuration</h1>
+                        <h1 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">Configuration</h1>
                     </div>
                 </div>
             </div>
 
             {/* Enterprise Tabs */}
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900/50 rounded-2xl w-fit border border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900/50 rounded-xl w-fit border border-slate-200 dark:border-slate-800">
                 {tabs.map((tab) => (
                     <button
                         key={tab.id}
                         onClick={() => navigate(tab.path)}
                         className={cn(
-                            "flex items-center gap-2 px-6 py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all",
+                            "flex items-center gap-1.5 px-4 py-1.5 rounded-lg font-bold text-[11px] uppercase tracking-wider transition-all cursor-pointer",
                             currentTab === tab.id
                                 ? "bg-white dark:bg-slate-800 text-primary-600 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700"
                                 : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                         )}
                     >
-                        <tab.icon size={16} />
+                        <tab.icon size={13} />
                         {tab.label}
                     </button>
                 ))}
             </div>
 
             {/* Main Content */}
-            <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden relative">
-                {/* Decorative background element */}
-                <div className="absolute top-0 right-0 w-64 h-64 bg-primary-500/5 blur-[100px] -mr-32 -mt-32 rounded-full" />
-
-                <div className="p-8 md:p-12 relative z-10">
-                    <div className="flex items-center justify-between mb-10">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden relative">
+                <div className="p-5 md:p-6 relative z-10">
+                    <div className="flex items-center justify-between mb-6">
                         <div className="flex items-center gap-3">
-                            <div className="h-12 w-12 rounded-2xl bg-primary-50 dark:bg-primary-500/10 flex items-center justify-center text-primary-600 dark:text-primary-400 shadow-inner">
-                                <LayoutDashboard size={24} />
+                            <div className="h-9 w-9 rounded-xl bg-primary-50 dark:bg-primary-500/10 flex items-center justify-center text-primary-600 dark:text-primary-400">
+                                <LayoutDashboard size={18} />
                             </div>
                             <div>
-                                <h3 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">Optimal Range</h3>
-                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-0.5">Define employee productivity thresholds</p>
+                                <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">Optimal Range</h3>
+                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Define employee productivity thresholds</p>
                             </div>
                         </div>
                         <div className="group relative">
-                            <Info size={20} className="text-slate-300 hover:text-primary-500 transition-colors cursor-help" />
-                            <div className="absolute right-0 bottom-full mb-3 w-64 p-4 bg-slate-900 text-white text-[10px] font-bold uppercase tracking-widest leading-relaxed rounded-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all shadow-2xl border border-slate-800 z-50">
+                            <Info size={16} className="text-slate-300 hover:text-primary-500 transition-colors cursor-help" />
+                            <div className="absolute right-0 bottom-full mb-2 w-60 p-3 bg-slate-900 text-white text-[10px] font-semibold leading-relaxed rounded-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all shadow-xl border border-slate-800 z-50">
                                 Employees within this range follow an "Optimal" workload. Below is "Underloaded", above is "Overloaded".
                             </div>
                         </div>
                     </div>
 
                     {/* Dual Slider Logic (Simulation with dual range inputs) */}
-                    <div className="mb-12">
-                        <div className="relative h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full mb-8">
+                    <div className="mb-6">
+                        <div className="relative h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full mb-5">
                             {/* Active range indicator */}
                             <div
-                                className="absolute h-full bg-primary-500 rounded-full shadow-[0_0_20px_rgba(59,130,246,0.3)] transition-all duration-300"
+                                className="absolute h-full bg-primary-500 rounded-full transition-all duration-300"
                                 style={{
                                     left: `${fromVal}%`,
                                     right: `${100 - toVal}%`
@@ -169,9 +165,9 @@ export function WorkloadDistributionSettings() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-6">
-                            <div className="space-y-3">
-                                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 ml-1">From %</label>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 ml-0.5">From %</label>
                                 <div className="relative group">
                                     <input
                                         type="number"
@@ -179,13 +175,13 @@ export function WorkloadDistributionSettings() {
                                         max={toVal - 1}
                                         value={fromVal}
                                         onChange={handleFromChange}
-                                        className="w-full h-16 bg-slate-50 dark:bg-slate-800/50 border-2 border-slate-100 dark:border-slate-800 rounded-2xl px-6 font-black text-xl text-slate-900 dark:text-white focus:border-primary-500 outline-none transition-all"
+                                        className="w-full h-11 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 font-bold text-base text-slate-900 dark:text-white focus:border-primary-500 outline-none transition-all"
                                     />
-                                    <span className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-300 font-black">%</span>
+                                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">%</span>
                                 </div>
                             </div>
-                            <div className="space-y-3">
-                                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 ml-1">To %</label>
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 ml-0.5">To %</label>
                                 <div className="relative group">
                                     <input
                                         type="number"
@@ -193,37 +189,37 @@ export function WorkloadDistributionSettings() {
                                         max="100"
                                         value={toVal}
                                         onChange={handleToChange}
-                                        className="w-full h-16 bg-slate-50 dark:bg-slate-800/50 border-2 border-slate-100 dark:border-slate-800 rounded-2xl px-6 font-black text-xl text-slate-900 dark:text-white focus:border-primary-500 outline-none transition-all"
+                                        className="w-full h-11 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 font-bold text-base text-slate-900 dark:text-white focus:border-primary-500 outline-none transition-all"
                                     />
-                                    <span className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-300 font-black">%</span>
+                                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">%</span>
                                 </div>
                             </div>
                         </div>
                     </div>
 
                     {/* Actions */}
-                    <div className="flex flex-col sm:flex-row items-center gap-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex flex-col sm:flex-row items-center gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
                         <button
                             onClick={handleSave}
-                            className="flex items-center gap-2 rounded-xl bg-primary-600 px-5 py-3 text-xs font-black uppercase tracking-wider text-white hover:bg-primary-700 transition-all shadow-xl hover:scale-[1.02] active:scale-95"
+                            className="h-9 flex items-center gap-1.5 rounded-lg bg-primary-600 px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-primary-700 transition-all shadow-sm active:scale-95 cursor-pointer"
                         >
-                            <Save size={18} />
+                            <Save size={14} />
                             Save Changes
                         </button>
                         <button
                             onClick={handleReset}
-                            className="w-full sm:w-auto px-8 h-14 bg-white dark:bg-slate-900 border-2 border-slate-100 dark:border-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white rounded-2xl font-black text-sm uppercase tracking-widest flex items-center justify-center gap-3 transition-all active:scale-95"
+                            className="h-9 w-full sm:w-auto px-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white rounded-lg font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
                         >
-                            <RotateCcw size={18} />
+                            <RotateCcw size={14} />
                             Reset
                         </button>
                     </div>
                 </div>
 
                 {/* Learn More Footer */}
-                <div className="bg-slate-50 dark:bg-slate-800/50 p-6 flex items-center justify-between border-t border-slate-100 dark:border-slate-800">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Enterprise Reporting v2.4</p>
-                    <button className="text-[10px] font-black text-primary-600 hover:text-primary-700 uppercase tracking-widest transition-colors">Learn about capacity planning →</button>
+                <div className="bg-slate-50 dark:bg-slate-800/50 px-5 py-3 flex items-center justify-between border-t border-slate-100 dark:border-slate-800">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Enterprise Reporting v2.4</p>
+                    <button className="text-[10px] font-bold text-primary-600 hover:text-primary-700 uppercase tracking-wider transition-colors cursor-pointer">Learn about capacity planning →</button>
                 </div>
             </div>
 

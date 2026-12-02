@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useReportsStore } from '../../store/reportsStore';
 import { useFilterStore } from '../../store/filterStore';
-import { FilterDropdown } from '../../components/FilterDropdown';
+import { ReportFilterDropdown } from '../../components/reports/ReportFilterDropdown';
 import { ReportsCalendar } from '../../components/ReportsCalendar';
 import { executeExport } from '../../utils/exportEngine';
 import { toast } from '../../utils/toastManager';
@@ -40,6 +40,8 @@ const toYMD = (d) => {
 export function WorkType() {
     const { reportData, fetchReportData, loading } = useReportsStore();
     const { selectedEmployee, selectedTeam } = useFilterStore();
+    const [selectedEmployees, setSelectedEmployees] = useState(() => (selectedEmployee ? [selectedEmployee] : []));
+    const [selectedTeams, setSelectedTeams] = useState(() => (selectedTeam ? [selectedTeam] : []));
 
     const [activePeriod, setActivePeriod] = useState('Today');
     const [isCalendarOpen, setIsCalendarOpen] = useState(false);
@@ -118,8 +120,8 @@ export function WorkType() {
             const params = {
                 startDate: toYMD(start),
                 endDate: toYMD(end),
-                userId: selectedEmployee,
-                teamId: selectedTeam,
+                userId: selectedEmployees.length ? selectedEmployees.join(',') : undefined,
+                teamId: selectedTeams.length ? selectedTeams.join(',') : undefined,
             };
             fetchReportData('work-type', params);
         };
@@ -127,7 +129,7 @@ export function WorkType() {
         loadData();
         const interval = setInterval(loadData, 30000);
         return () => clearInterval(interval);
-    }, [activePeriod, fetchReportData, selectedEmployee, selectedTeam]);
+    }, [activePeriod, fetchReportData, selectedEmployees, selectedTeams]);
 
     const workTypeRaw = reportData['work-type'] || [];
 
@@ -254,19 +256,19 @@ export function WorkType() {
                 </div>
 
                 {/* Top Controls: Preset Calendar + Filters + Universal Export */}
-                <div className="relative z-30 flex flex-wrap items-center gap-2.5">
+                <div className="relative z-30 flex flex-wrap items-center gap-2">
                     {/* Calendar Dropdown */}
                     <div className="relative">
                         <button
                             type="button"
                             onClick={() => setIsCalendarOpen(!isCalendarOpen)}
-                            className={`calendar-toggle rounded-xl px-4 py-2 text-xs font-semibold transition-all flex items-center gap-2 shadow-warm-xs border cursor-pointer ${
+                            className={`calendar-toggle h-8 rounded-lg px-2.5 text-[11px] font-semibold transition-all flex items-center gap-1.5 shadow-warm-xs border cursor-pointer ${
                                 isCalendarOpen
                                     ? 'bg-[#B9955B] text-white border-[#B9955B]'
                                     : 'bg-[#EEE8DD] dark:bg-[#252B20] text-[#29291F] dark:text-[#F5F1E9] border-[#D6CDBC] dark:border-[#384232] hover:bg-[#E5DDCF]'
                             }`}
                         >
-                            <Calendar size={13} className={isCalendarOpen ? 'text-white' : 'text-[#B9955B]'} />
+                            <Calendar size={12} className={isCalendarOpen ? 'text-white' : 'text-[#B9955B]'} />
                             <span>{selectedPreset}</span>
                         </button>
                         {isCalendarOpen && (
@@ -283,16 +285,21 @@ export function WorkType() {
                         )}
                     </div>
 
-                    <FilterDropdown />
+                    <ReportFilterDropdown
+                        selectedEmployees={selectedEmployees}
+                        selectedTeams={selectedTeams}
+                        onChangeEmployees={setSelectedEmployees}
+                        onChangeTeams={setSelectedTeams}
+                    />
 
                     {/* Export Menu */}
                     <div className="relative" ref={exportRef}>
                         <button
                             type="button"
                             onClick={() => setShowExportMenu(!showExportMenu)}
-                            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#30382B] text-white hover:bg-[#3C4536] transition-all shadow-warm-xs active:scale-95 cursor-pointer uppercase tracking-wider"
+                            className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-[#30382B] text-white hover:bg-[#3C4536] transition-all shadow-warm-xs active:scale-95 cursor-pointer uppercase tracking-wider"
                         >
-                            <Download size={13} className="text-[#D3B98D]" />
+                            <Download size={12} className="text-[#D3B98D]" />
                             <span>Export</span>
                         </button>
 

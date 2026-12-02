@@ -31,7 +31,9 @@ import {
     Tooltip
 } from 'recharts';
 import api from '../../services/apiClient';
+import { useFilterStore } from '../../store/filterStore';
 import { InsightfulModuleSwitcher } from '../../components/common/InsightfulModuleSwitcher';
+import { ExportDropdown } from '../../components/common/ExportDropdown';
 
 // Helper for standard app logos
 const getAppIcon = (name) => {
@@ -86,6 +88,7 @@ const getInitialDateRange = () => {
 };
 
 export function AppsWebsites() {
+    const { selectedEmployee, selectedTeam } = useFilterStore();
     // ── Interactive State ───────────────────────────────────────────────────
     const [selectedCategory, setSelectedCategory] = useState('All Apps');
     const [selectedDatePreset, setSelectedDatePreset] = useState('This Month');
@@ -127,7 +130,9 @@ export function AppsWebsites() {
                     params: {
                         type: 'apps-websites',
                         startDate: dateRange.start,
-                        endDate: dateRange.end
+                        endDate: dateRange.end,
+                        ...(selectedEmployee ? { userId: selectedEmployee } : {}),
+                        ...(selectedTeam ? { teamId: selectedTeam } : {})
                     }
                 });
                 const data = res.data?.data || res.data || {};
@@ -142,7 +147,7 @@ export function AppsWebsites() {
         fetchAppsReport();
         const interval = setInterval(() => fetchAppsReport(true), 30000);
         return () => clearInterval(interval);
-    }, [dateRange.start, dateRange.end]);
+    }, [dateRange.start, dateRange.end, selectedEmployee, selectedTeam]);
 
     // Available categories from DB or standard options
     const categories = useMemo(() => {
@@ -340,75 +345,89 @@ export function AppsWebsites() {
                     )}
                 </div>
 
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={handleExport}
-                        className="px-4 py-2 text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9] bg-[#EEE8DD] dark:bg-[#252B20] border border-[#D6CDBC] dark:border-[#384232] rounded-xl hover:bg-[#E5DDCF] dark:hover:bg-[#1E2419] transition-all shadow-warm-xs flex items-center gap-1.5 cursor-pointer"
-                    >
-                        <Download size={14} className="text-[#29291F] dark:text-[#F5F1E9]" /> Export
-                    </button>
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* Date Dropdown */}
+                    <div className="relative" ref={dateRef}>
+                        <button
+                            onClick={() => setIsDateOpen(!isDateOpen)}
+                            className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-[#EEE8DD] dark:bg-[#252B20] text-[#29291F] dark:text-[#F5F1E9] border border-[#D6CDBC] dark:border-[#384232] hover:bg-[#E5DDCF] dark:hover:bg-[#1E2419] transition-colors cursor-pointer"
+                        >
+                            <CalendarIcon size={12} className="text-[#B9955B]" />
+                            <span>{selectedDatePreset}</span>
+                        </button>
+
+                        {isDateOpen && (
+                            <div className="absolute right-0 top-full mt-2 w-56 bg-[#EEE8DD] dark:bg-[#252B20] rounded-xl shadow-xl border border-[#D6CDBC] dark:border-[#384232] py-1.5 z-50">
+                                {['Today', 'Yesterday', 'Last 7 Days', 'This Month'].map((p) => (
+                                    <button
+                                        key={p}
+                                        onClick={() => handleDatePresetSelect(p)}
+                                        className="w-full text-left px-3.5 py-2 text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9] hover:bg-[#E5DDCF] dark:hover:bg-[#1E2419] flex items-center justify-between cursor-pointer"
+                                    >
+                                        <span>{p}</span>
+                                        {selectedDatePreset === p && <Check size={13} className="text-[#B9955B]" />}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Productivity Filter */}
+                    <div className="relative" ref={filterRef}>
+                        <button
+                            onClick={() => setIsFilterOpen(!isFilterOpen)}
+                            className={`h-8 flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                productivityFilter !== 'ALL'
+                                    ? 'bg-[#30382B] border-[#30382B] text-[#FDFBF7]'
+                                    : 'bg-[#EEE8DD] dark:bg-[#252B20] text-[#29291F] dark:text-[#F5F1E9] border-[#D6CDBC] dark:border-[#384232] hover:bg-[#E5DDCF] dark:hover:bg-[#1E2419]'
+                            }`}
+                        >
+                            <Filter size={12} className={productivityFilter !== 'ALL' ? 'text-[#D3B98D]' : 'text-[#777367] dark:text-[#B8B3A7]'} />
+                            <span>Filter</span>
+                        </button>
+
+                        {isFilterOpen && (
+                            <div className="absolute right-0 top-full mt-2 w-48 bg-[#EEE8DD] dark:bg-[#252B20] rounded-xl shadow-xl border border-[#D6CDBC] dark:border-[#384232] py-1.5 z-50">
+                                {['ALL', 'PRODUCTIVE', 'NEUTRAL', 'UNPRODUCTIVE'].map((f) => (
+                                    <button
+                                        key={f}
+                                        onClick={() => {
+                                            setProductivityFilter(f);
+                                            setIsFilterOpen(false);
+                                        }}
+                                        className="w-full text-left px-3.5 py-2 text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9] hover:bg-[#E5DDCF] dark:hover:bg-[#1E2419] flex items-center justify-between cursor-pointer"
+                                    >
+                                        <span>{f}</span>
+                                        {productivityFilter === f && <Check size={13} className="text-[#B9955B]" />}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    <ExportDropdown
+                        data={filteredApps}
+                        columns={[
+                            { header: 'Application', key: 'name' },
+                            { header: 'Category', key: 'category' },
+                            { header: 'Productivity', key: 'productivity' },
+                            { header: 'Duration', key: 'timeFormatted' },
+                            { header: 'Users', key: 'userCount' },
+                            { header: 'Usage %', key: 'usagePercent', formatter: (val) => `${val}%` }
+                        ]}
+                        fileName={`apps-websites-usage-${dateRange.start}-to-${dateRange.end}`}
+                        buttonClassName="h-8 px-2.5 text-[11px] rounded-lg"
+                        metadata={{
+                            title: 'Apps & Websites Usage Report',
+                            dateRange: `${dateRange.start} to ${dateRange.end}`,
+                            filters: productivityFilter
+                        }}
+                    />
                 </div>
             </div>
 
-            {/* Filter Bar (Date Preset, Productivity Filter, Search) */}
+            {/* Search Bar */}
             <div className="flex flex-wrap items-center gap-3 bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
-                {/* Date Dropdown */}
-                <div className="relative" ref={dateRef}>
-                    <button
-                        onClick={() => setIsDateOpen(!isDateOpen)}
-                        className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#EEE8DD] dark:bg-[#252B20] text-[#29291F] dark:text-[#F5F1E9] border border-[#D6CDBC] dark:border-[#384232] hover:bg-[#E5DDCF] dark:hover:bg-[#1E2419] transition-colors cursor-pointer"
-                    >
-                        <CalendarIcon size={14} className="text-[#B9955B]" />
-                        <span>{dateRange.display}</span>
-                        <ChevronDown size={14} className="text-[#777367] dark:text-[#B8B3A7]" />
-                    </button>
-
-                    {isDateOpen && (
-                        <div className="absolute left-0 top-full mt-2 w-56 bg-[#EEE8DD] dark:bg-[#252B20] rounded-xl shadow-xl border border-[#D6CDBC] dark:border-[#384232] py-1.5 z-50">
-                            {['Today', 'Yesterday', 'Last 7 Days', 'This Month'].map((p) => (
-                                <button
-                                    key={p}
-                                    onClick={() => handleDatePresetSelect(p)}
-                                    className="w-full text-left px-3.5 py-2 text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9] hover:bg-[#E5DDCF] dark:hover:bg-[#1E2419] flex items-center justify-between cursor-pointer"
-                                >
-                                    <span>{p}</span>
-                                    {selectedDatePreset === p && <Check size={13} className="text-[#B9955B]" />}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-                </div>
-
-                {/* Productivity Filter */}
-                <div className="relative" ref={filterRef}>
-                    <button
-                        onClick={() => setIsFilterOpen(!isFilterOpen)}
-                        className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#EEE8DD] dark:bg-[#252B20] text-[#29291F] dark:text-[#F5F1E9] border border-[#D6CDBC] dark:border-[#384232] hover:bg-[#E5DDCF] dark:hover:bg-[#1E2419] transition-colors cursor-pointer"
-                    >
-                        <Filter size={14} className="text-[#777367] dark:text-[#B8B3A7]" />
-                        <span>Filter: {productivityFilter}</span>
-                        <ChevronDown size={14} className="text-[#777367] dark:text-[#B8B3A7]" />
-                    </button>
-
-                    {isFilterOpen && (
-                        <div className="absolute left-0 top-full mt-2 w-48 bg-[#EEE8DD] dark:bg-[#252B20] rounded-xl shadow-xl border border-[#D6CDBC] dark:border-[#384232] py-1.5 z-50">
-                            {['ALL', 'PRODUCTIVE', 'NEUTRAL', 'UNPRODUCTIVE'].map((f) => (
-                                <button
-                                    key={f}
-                                    onClick={() => {
-                                        setProductivityFilter(f);
-                                        setIsFilterOpen(false);
-                                    }}
-                                    className="w-full text-left px-3.5 py-2 text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9] hover:bg-[#E5DDCF] dark:hover:bg-[#1E2419] flex items-center justify-between cursor-pointer"
-                                >
-                                    <span>{f}</span>
-                                    {productivityFilter === f && <Check size={13} className="text-[#B9955B]" />}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-                </div>
-
                 {/* Search */}
                 <div className="relative flex-1 min-w-[200px]">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#777367]" />

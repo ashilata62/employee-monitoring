@@ -51,8 +51,11 @@ const agentService = {
      * Get activity & window breakdown summary for an employee
      * @param {string} employeeId
      */
-    getActivitySummary: async (employeeId) => {
-        const response = await api.get(`/agent/activity-summary/${employeeId}`);
+    getActivitySummary: async (employeeId, range = 'today') => {
+        const response = await api.get(`/agent/activity-summary/${employeeId}`, {
+            params: { range },
+            skipToast: true
+        });
         return response.data;
     },
 

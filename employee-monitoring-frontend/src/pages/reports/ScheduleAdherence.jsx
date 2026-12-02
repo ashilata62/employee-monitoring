@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useReportsStore } from '../../store/reportsStore';
 import { useFilterStore } from '../../store/filterStore';
-import { FilterDropdown } from '../../components/FilterDropdown';
+import { ReportFilterDropdown } from '../../components/reports/ReportFilterDropdown';
 import { ReportsCalendar } from '../../components/ReportsCalendar';
 import { ExportDropdown } from '../../components/common/ExportDropdown';
 
@@ -38,6 +38,8 @@ const toYMD = (d) => {
 export function ScheduleAdherence() {
     const { reportData, fetchReportData, loading } = useReportsStore();
     const { selectedEmployee, selectedTeam } = useFilterStore();
+    const [selectedEmployees, setSelectedEmployees] = useState(() => (selectedEmployee ? [selectedEmployee] : []));
+    const [selectedTeams, setSelectedTeams] = useState(() => (selectedTeam ? [selectedTeam] : []));
     const data = reportData['adherence'] || [];
 
     const [isCalendarOpen, setIsCalendarOpen] = useState(false);
@@ -82,15 +84,15 @@ export function ScheduleAdherence() {
             fetchReportData('adherence', { 
                 startDate: toYMD(start), 
                 endDate: toYMD(end),
-                userId: selectedEmployee,
-                teamId: selectedTeam
+                userId: selectedEmployees.length ? selectedEmployees.join(',') : undefined,
+                teamId: selectedTeams.length ? selectedTeams.join(',') : undefined
             });
         };
 
         loadData();
         const interval = setInterval(loadData, 30000);
         return () => clearInterval(interval);
-    }, [selectedPreset, fetchReportData, selectedEmployee, selectedTeam]);
+    }, [selectedPreset, fetchReportData, selectedEmployees, selectedTeams]);
 
     const handleApplyCalendar = () => {
         setIsCalendarOpen(false);
@@ -117,9 +119,9 @@ export function ScheduleAdherence() {
                         <button
                             ref={calendarBtnRef}
                             onClick={() => setIsCalendarOpen(v => !v)}
-                            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold shadow-sm ring-1 transition-all ${isCalendarOpen ? 'bg-primary-50 text-primary-600 ring-primary-100 dark:bg-primary-900/20 dark:text-primary-400' : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-800'}`}
+                            className={`h-8 flex items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold shadow-sm ring-1 transition-all cursor-pointer ${isCalendarOpen ? 'bg-primary-50 text-primary-600 ring-primary-100 dark:bg-primary-900/20 dark:text-primary-400' : 'bg-[#EEE8DD] text-[#29291F] ring-[#D6CDBC] hover:bg-[#E5DDCF] dark:bg-[#252B20] dark:text-[#F5F1E9] dark:ring-[#384232]'}`}
                         >
-                            <CalendarIcon size={16} className={isCalendarOpen ? 'text-primary-600' : 'text-slate-400'} />
+                            <CalendarIcon size={12} className={isCalendarOpen ? 'text-primary-600' : 'text-[#B9955B]'} />
                             <span>{selectedPreset}</span>
                         </button>
 
@@ -139,7 +141,12 @@ export function ScheduleAdherence() {
 
 
                     {/* Add Filter */}
-                    <FilterDropdown />
+                    <ReportFilterDropdown
+                        selectedEmployees={selectedEmployees}
+                        selectedTeams={selectedTeams}
+                        onChangeEmployees={setSelectedEmployees}
+                        onChangeTeams={setSelectedTeams}
+                    />
 
                     <ExportDropdown
                         data={data}
@@ -151,6 +158,7 @@ export function ScheduleAdherence() {
                             { header: 'Adherence Score (%)', key: 'adherence', formatter: (val) => `${val}%` },
                         ]}
                         fileName="schedule-adherence-report"
+                        buttonClassName="h-8 px-2.5 text-[11px] rounded-lg"
                         metadata={{
                             title: 'Employee Schedule Adherence Report',
                             dateRange: selectedPreset
@@ -160,57 +168,57 @@ export function ScheduleAdherence() {
             </div>
 
             {/* List */}
-            <div className="grid gap-6">
-                <div className="rounded-[2.5rem] border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
-                    <div className="border-b border-slate-100 p-8 dark:border-slate-800">
-                        <h3 className="text-xl font-black text-slate-900 dark:text-white">Employee Adherence</h3>
+            <div className="grid gap-4">
+                <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
+                    <div className="border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
+                        <h3 className="text-base font-black text-slate-900 dark:text-white">Employee Adherence</h3>
                     </div>
                     <div className="divide-y divide-slate-100 dark:divide-slate-800">
                         {data.length === 0 ? (
-                            <div className="p-16 flex flex-col items-center justify-center text-center">
-                                <div className="h-16 w-16 bg-slate-50 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4 text-slate-300">
-                                    <User size={32} />
+                            <div className="p-10 flex flex-col items-center justify-center text-center">
+                                <div className="h-12 w-12 bg-slate-50 dark:bg-slate-800 rounded-full flex items-center justify-center mb-3 text-slate-300">
+                                    <User size={24} />
                                 </div>
-                                <h4 className="text-base font-bold text-slate-800 dark:text-slate-200">No Attendance Records</h4>
+                                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">No Attendance Records</h4>
                                 <p className="text-xs text-slate-400 max-w-sm mt-1">Shift adherence scores will automatically populate from real-time employee attendance punch-ins.</p>
                             </div>
                         ) : (
                             data.map((item) => (
-                            <div key={item.id || item.employee} className="flex items-center justify-between p-8 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                                <div className="flex items-center gap-6">
-                                    <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${item.isOnline ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30' : 'bg-slate-50 text-slate-400 dark:bg-slate-800 dark:text-slate-500'}`}>
-                                        <User size={24} />
+                            <div key={item.id || item.employee} className="flex items-center justify-between px-5 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                                <div className="flex items-center gap-3.5">
+                                    <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${item.isOnline ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30' : 'bg-slate-50 text-slate-400 dark:bg-slate-800 dark:text-slate-500'}`}>
+                                        <User size={18} />
                                     </div>
                                     <div>
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <p className="text-lg font-black text-slate-900 dark:text-white">{item.employee}</p>
+                                            <p className="text-sm font-bold text-slate-900 dark:text-white">{item.employee}</p>
                                             {item.isOnline && (
-                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-emerald-50 text-emerald-600 border border-emerald-100">
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest bg-emerald-50 text-emerald-600 border border-emerald-100">
                                                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                                                     Online
                                                 </span>
                                             )}
                                         </div>
-                                        <div className="flex items-center gap-2 mt-1 flex-wrap">
-                                            <div className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest border ${item.status === 'No Attendance' ? 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700' : item.adherence >= 90 ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : item.adherence >= 80 ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-rose-50 text-rose-600 border-rose-100'}`}>
+                                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                                            <div className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border ${item.status === 'No Attendance' ? 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700' : item.adherence >= 90 ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : item.adherence >= 80 ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-rose-50 text-rose-600 border-rose-100'}`}>
                                                 {item.status}
                                             </div>
-                                            <span className="text-xs font-bold text-slate-400">Shift Adherence</span>
+                                            <span className="text-[11px] font-semibold text-slate-400">Shift Adherence</span>
                                             {item.isOnline && item.currentApp && (
-                                                <span className="text-xs font-bold text-primary-600">· Working on {item.currentApp}</span>
+                                                <span className="text-[11px] font-semibold text-primary-600">· Working on {item.currentApp}</span>
                                             )}
                                         </div>
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-6">
+                                <div className="flex items-center gap-4">
                                     <div className="hidden sm:block text-right">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-300 mb-1">Score</p>
+                                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-300 mb-0.5">Score</p>
                                         <div className="flex items-center gap-1">
-                                            {item.adherence >= 90 ? <CheckCircle2 size={16} className="text-emerald-500" /> : item.adherence >= 80 ? <MinusCircle size={16} className="text-amber-500" /> : <AlertCircle size={16} className="text-rose-500" />}
-                                            <span className={`text-xl font-black ${item.adherence >= 90 ? 'text-emerald-600' : item.adherence >= 80 ? 'text-amber-600' : 'text-rose-600'}`}>{item.adherence}%</span>
+                                            {item.adherence >= 90 ? <CheckCircle2 size={14} className="text-emerald-500" /> : item.adherence >= 80 ? <MinusCircle size={14} className="text-amber-500" /> : <AlertCircle size={14} className="text-rose-500" />}
+                                            <span className={`text-base font-black ${item.adherence >= 90 ? 'text-emerald-600' : item.adherence >= 80 ? 'text-amber-600' : 'text-rose-600'}`}>{item.adherence}%</span>
                                         </div>
                                     </div>
-                                    <div className="h-14 w-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                    <div className="h-9 w-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                                         <div className={`h-full rounded-full transition-all duration-1000 ${item.adherence >= 90 ? 'bg-emerald-500' : item.adherence >= 80 ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ height: `${item.adherence}%`, marginTop: `${100 - item.adherence}%` }} />
                                     </div>
                                 </div>

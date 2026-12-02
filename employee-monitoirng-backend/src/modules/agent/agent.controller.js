@@ -1009,8 +1009,12 @@ const getIdleSessions = async (req, res) => {
 const getActivitySummary = async (req, res) => {
     try {
         const { employeeId } = req.params;
-        const todayStart = new Date();
-        todayStart.setHours(0, 0, 0, 0);
+        const range = req.query?.range === '7d' ? '7d' : 'today';
+        const rangeStart = new Date();
+        rangeStart.setHours(0, 0, 0, 0);
+        if (range === '7d') {
+            rangeStart.setDate(rangeStart.getDate() - 6);
+        }
 
         const employee = await prisma.employee.findUnique({
             where: { id: employeeId },
@@ -1018,30 +1022,38 @@ const getActivitySummary = async (req, res) => {
         });
         if (!employee) return errorResponse(res, 'Employee not found', 404);
 
-        const [idleSessions, activityLogs, appUsageLogs, latestLive] = await Promise.all([
+        const [idleSessions, activityLogs, appUsageLogs, liveActivities, latestLive] = await Promise.all([
             prisma.idleSession.findMany({
                 where: {
                     employeeId,
-                    createdAt: { gte: todayStart }
+                    createdAt: { gte: rangeStart }
                 },
                 orderBy: { createdAt: 'desc' }
             }),
             prisma.activityLog.findMany({
                 where: {
                     employeeId,
-                    timestamp: { gte: todayStart }
+                    timestamp: { gte: rangeStart }
                 },
                 orderBy: { timestamp: 'asc' }
             }),
             prisma.appUsageLog.findMany({
                 where: {
                     employeeId,
-                    timestamp: { gte: todayStart }
+                    timestamp: { gte: rangeStart }
                 }
+            }).catch(() => []),
+            prisma.liveActivity.findMany({
+                where: {
+                    employeeId,
+                    createdAt: { gte: rangeStart }
+                },
+                orderBy: { createdAt: 'asc' },
+                take: 1000
             }).catch(() => []),
             prisma.liveActivity.findFirst({
                 where: { employeeId },
-                orderBy: { updatedAt: 'desc' }
+                orderBy: { createdAt: 'desc' }
             }).catch(() => null)
         ]);
 
@@ -1082,6 +1094,39 @@ const getActivitySummary = async (req, res) => {
                 percentage: totalAppSec > 0 ? Math.round((item.durationSeconds / totalAppSec) * 100) : 0
             }));
 
+        // Build per-window-title breakdown from LiveActivity samples
+        const windowMap = new Map();
+        for (let i = 0; i < liveActivities.length; i++) {
+            const curr = liveActivities[i];
+            if ((curr.idleTime || 0) >= 180) continue;
+            const appName = (curr.activeApp || 'Unknown').trim();
+            const winTitle = (curr.activeWindow || 'Unknown').trim();
+            if (!appName || appName === 'Unknown' || winTitle === 'Unknown') continue;
+            if (winTitle === 'Away from Computer (Idle)') continue;
+
+            let sampleSec = 60;
+            if (i + 1 < liveActivities.length) {
+                const gapSec = Math.round((new Date(liveActivities[i + 1].createdAt).getTime() - new Date(curr.createdAt).getTime()) / 1000);
+                if (gapSec > 0 && gapSec <= 300) {
+                    sampleSec = Math.min(120, gapSec);
+                }
+            }
+            const winKey = `${appName}|||${winTitle}`;
+            const prevWin = windowMap.get(winKey) || { app: appName, windowTitle: winTitle, durationSeconds: 0 };
+            prevWin.durationSeconds += sampleSec;
+            windowMap.set(winKey, prevWin);
+        }
+
+        const totalWinSec = Array.from(windowMap.values()).reduce((sum, item) => sum + item.durationSeconds, 0);
+        const windowBreakdown = Array.from(windowMap.values())
+            .filter(item => item.durationSeconds > 0)
+            .sort((a, b) => b.durationSeconds - a.durationSeconds)
+            .slice(0, 25)
+            .map(item => ({
+                ...item,
+                percentage: totalWinSec > 0 ? Math.round((item.durationSeconds / totalWinSec) * 100) : 0
+            }));
+
         const firstActivity = activityLogs.length > 0 ? activityLogs[0].timestamp : employee.lastActiveAt;
         const lastActivity = employee.lastActiveAt || (activityLogs.length > 0 ? activityLogs[activityLogs.length - 1].timestamp : null);
 
@@ -1094,9 +1139,9 @@ const getActivitySummary = async (req, res) => {
             idleStartTime: employee.idleStartTime,
             agentConnected: employee.agent?.status === 'active',
             currentWindow: latestLive ? {
-                appName: latestLive.appName,
-                windowTitle: latestLive.windowTitle,
-                updatedAt: latestLive.updatedAt
+                appName: latestLive.activeApp,
+                windowTitle: latestLive.activeWindow,
+                updatedAt: latestLive.createdAt
             } : null,
             summary: {
                 totalActiveTime,
@@ -1109,6 +1154,7 @@ const getActivitySummary = async (req, res) => {
                 lastActivityTime: lastActivity
             },
             appBreakdown,
+            windowBreakdown,
             recentSessions: idleSessions.slice(0, 10)
         }, 'Activity summary generated successfully');
     } catch (error) {
