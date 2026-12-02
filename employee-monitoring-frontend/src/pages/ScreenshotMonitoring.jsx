@@ -1667,6 +1667,7 @@ const ScreenshotCard = memo(({ id, employeeId, employee, timestamp, image, isBlu
     }
   }, [contextScreenshots]);
             const [loadingScreenshots, setLoadingScreenshots] = useState(true);
+            const [loadingMore, setLoadingMore] = useState(false);
             const [isLoadingArchive, setIsLoadingArchive] = useState(false);
             const [page, setPage] = useState(0);
             const [hasMore, setHasMore] = useState(true);
@@ -1804,7 +1805,10 @@ const ScreenshotCard = memo(({ id, employeeId, employee, timestamp, image, isBlu
 
   // Unified fetcher for both live and historical screenshots
   const fetchScreenshots = useCallback(async (pageNum = 0, isPolling = false) => {
-    if (!isPolling) setLoadingScreenshots(true);
+    if (!isPolling) {
+      if (pageNum > 0) setLoadingMore(true);
+      else setLoadingScreenshots(true);
+    }
     try {
       const params = {
         limit,
@@ -1839,13 +1843,17 @@ const ScreenshotCard = memo(({ id, employeeId, employee, timestamp, image, isBlu
             // If date changed, we should probably just return res.data, but this logic is mostly for polling
             return isPolling ? [...newOnes, ...prev] : res.data;
           }
-            return [...prev, ...res.data];
+          const existingIds = new Set(prev.map(p => p.id));
+          return [...prev, ...res.data.filter(rd => !existingIds.has(rd.id))];
         });
       }
     } catch (err) {
       console.error('Failed to fetch screenshots:', err);
     } finally {
-      if (!isPolling) setLoadingScreenshots(false);
+      if (!isPolling) {
+        setLoadingScreenshots(false);
+        setLoadingMore(false);
+      }
     }
   }, [limit, timelineDate, isAllHistory, selectedFilters, activeFilter]); // Correctly depend on filters and quick filters
 
@@ -2891,12 +2899,13 @@ const ScreenshotCard = memo(({ id, employeeId, employee, timestamp, image, isBlu
                               {hasMore && filteredScreenshots.length > 0 && (
                                 <div className="flex justify-center mt-6">
                                   <button
+                                    type="button"
                                     onClick={handleLoadMore}
-                                    disabled={loadingScreenshots}
+                                    disabled={loadingMore}
                                     className="px-8 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold rounded-xl shadow-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition-all text-sm flex items-center gap-2 active:scale-95 disabled:opacity-50"
                                   >
-                                    {loadingScreenshots ? <RefreshCw size={16} className="animate-spin" /> : <ChevronDown size={16} />}
-                                    <span>{loadingScreenshots ? 'Loading...' : 'Load More'}</span>
+                                    {loadingMore ? <RefreshCw size={16} className="animate-spin" /> : <ChevronDown size={16} />}
+                                    <span>{loadingMore ? 'Loading...' : 'Load More'}</span>
                                   </button>
                                 </div>
                               )}

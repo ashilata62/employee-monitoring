@@ -108,7 +108,12 @@ const getEmployees = async (organizationId, filter = {}) => {
 
         // Accurate attendance & live presence determination
         const openAttendance = (emp.attendance || []).find(a => a.clockIn && !a.clockOut);
+        const hasTodayAttendance = (emp.attendance || []).some(a => {
+            const d = a.clockIn ? new Date(a.clockIn) : (a.date ? new Date(a.date) : null);
+            return d && d >= todayStart && d <= todayEnd;
+        });
         const isClockedIn = !!openAttendance;
+        const isPresentToday = hasTodayAttendance || isClockedIn;
         const isOnBreak = openAttendance ? (openAttendance.isOnBreak === true || emp.status === 'BREAK') : false;
         const isIdle = openAttendance ? (emp.status === 'IDLE' || emp.status === 'AFK') : false;
         const isOnline = isClockedIn && !isOnBreak && !isIdle;
@@ -160,6 +165,7 @@ const getEmployees = async (organizationId, filter = {}) => {
             status: liveStatus,
             accountStatus: (emp.status || 'active').toLowerCase(),
             isClockedIn,
+            isPresentToday,
             isOnline,
             isOnBreak,
             isIdle,

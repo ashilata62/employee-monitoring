@@ -121,7 +121,9 @@ export function RealTimeInsights() {
     const idleEmps = nonAdminEmps.filter(e => e.status === 'idle' || e.status === 'idle_warning');
     const breakEmps = nonAdminEmps.filter(e => e.status === 'break');
     const offlineEmps = nonAdminEmps.filter(e => e.status === 'offline');
-    const presentToday = onlineEmps.length + idleEmps.length + breakEmps.length;
+    const presentToday = nonAdminEmps.filter(
+        e => e.isPresentToday || e.status === 'online' || e.status === 'active' || e.status === 'idle' || e.status === 'idle_warning' || e.status === 'break'
+    ).length;
 
     const avgProductivity = useMemo(() => {
         const withProd = nonAdminEmps.filter(e => (e.productivityScore || 0) > 0);

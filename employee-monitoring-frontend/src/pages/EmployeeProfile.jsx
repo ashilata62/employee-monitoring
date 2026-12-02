@@ -9,7 +9,9 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Toolti
 import { useEmployeeStore } from '../store/employeeStore';
 import employeeService from '../services/employeeService';
 import activityService from '../services/activityService';
+import agentService from '../services/agentService';
 import api from '../services/apiClient';
+import { formatFriendlyDuration } from '../store/taskStore';
 
 export function EmployeeProfile() {
     const { id } = useParams();
@@ -19,6 +21,9 @@ export function EmployeeProfile() {
     const [isLoading, setIsLoading] = useState(true);
     const [activityTrend, setActivityTrend] = useState([]);
     const [topApps, setTopApps] = useState([]);
+    const [windowBreakdown, setWindowBreakdown] = useState([]);
+    const [currentWindow, setCurrentWindow] = useState(null);
+    const [activityRange, setActivityRange] = useState('7d');
     const [stats, setStats] = useState({
         totalHours: '00:00',
         productivity: '0%',
@@ -135,6 +140,33 @@ export function EmployeeProfile() {
         fetchDetail();
         fetchStats();
     }, [id, employees]);
+
+    // Fetch detailed app & window breakdown for Today or Last 7 Days
+    useEffect(() => {
+        const fetchWindowUsage = async () => {
+            try {
+                const summaryRes = await agentService.getActivitySummary(id, activityRange);
+                const payload = summaryRes?.data || summaryRes;
+                if (payload) {
+                    setCurrentWindow(payload.currentWindow || null);
+                    setWindowBreakdown(Array.isArray(payload.windowBreakdown) ? payload.windowBreakdown : []);
+                    if (Array.isArray(payload.appBreakdown) && payload.appBreakdown.length > 0) {
+                        setTopApps(payload.appBreakdown.slice(0, 6).map(item => ({
+                            name: item.app,
+                            duration: formatFriendlyDuration(item.durationSeconds),
+                            percentage: item.percentage || 0,
+                            type: item.productivity === 'PRODUCTIVE' ? 'Productive' : item.productivity === 'UNPRODUCTIVE' ? 'Unproductive' : 'Neutral'
+                        })));
+                    }
+                }
+            } catch (err) {
+                console.error("Failed to fetch window usage breakdown:", err);
+                setWindowBreakdown([]);
+            }
+        };
+
+        if (id) fetchWindowUsage();
+    }, [id, activityRange]);
 
     if (isLoading) {
         return (
@@ -315,6 +347,78 @@ export function EmployeeProfile() {
                                 )}
                             </div>
                         </div>
+                    </div>
+
+                    {/* Detailed Window & Tab Activity Breakdown */}
+                    <div className="bg-[#FBF9F5] dark:bg-[#252B20] rounded-2xl p-6 shadow-warm-xs border border-[#D6CDBC] dark:border-[#384232]">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                            <div>
+                                <h3 className="font-serif text-lg font-medium text-[#29291F] dark:text-[#F5F1E9] border-l-3 border-[#B9955B] pl-3">
+                                    Window &amp; Application Activity Breakdown
+                                </h3>
+                                {currentWindow?.windowTitle && (
+                                    <p className="text-xs text-[#777367] dark:text-[#B8B3A7] mt-1 pl-3.5 truncate max-w-xl" title={`${currentWindow.appName}: ${currentWindow.windowTitle}`}>
+                                        Last Active Window: <span className="font-semibold text-[#29291F] dark:text-[#F5F1E9]">{currentWindow.appName}</span> — {currentWindow.windowTitle}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="inline-flex items-center bg-[#EEE8DD] dark:bg-[#1E2419] p-1 rounded-xl border border-[#D6CDBC]/60 dark:border-[#384232] self-start sm:self-auto">
+                                <button
+                                    type="button"
+                                    onClick={() => setActivityRange('today')}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                        activityRange === 'today'
+                                            ? 'bg-[#30382B] text-[#FDFBF7] dark:bg-[#C9A96E] dark:text-[#161C14]'
+                                            : 'text-[#777367] dark:text-[#B8B3A7] hover:text-[#29291F]'
+                                    }`}
+                                >
+                                    Today
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setActivityRange('7d')}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                        activityRange === '7d'
+                                            ? 'bg-[#30382B] text-[#FDFBF7] dark:bg-[#C9A96E] dark:text-[#161C14]'
+                                            : 'text-[#777367] dark:text-[#B8B3A7] hover:text-[#29291F]'
+                                    }`}
+                                >
+                                    Last 7 Days
+                                </button>
+                            </div>
+                        </div>
+
+                        {windowBreakdown.length > 0 ? (
+                            <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">
+                                {windowBreakdown.map((win, idx) => (
+                                    <div key={`${win.app}-${win.windowTitle}-${idx}`} className="p-3 rounded-xl bg-[#EEE8DD]/40 dark:bg-[#1E2419]/60 border border-[#D6CDBC]/50 dark:border-[#384232]/60 space-y-1.5">
+                                        <div className="flex items-center justify-between gap-3 text-xs">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#30382B] dark:bg-[#C9A96E]/20 text-[#FDFBF7] dark:text-[#D3B98D] text-[10px] font-bold uppercase tracking-wider">
+                                                    {win.app}
+                                                </span>
+                                                <span className="font-medium text-[#29291F] dark:text-[#F5F1E9] truncate" title={win.windowTitle}>
+                                                    {win.windowTitle}
+                                                </span>
+                                            </div>
+                                            <span className="shrink-0 font-mono font-bold text-[#777367] dark:text-[#B8B3A7]">
+                                                {formatFriendlyDuration(win.durationSeconds)} ({win.percentage}%)
+                                            </span>
+                                        </div>
+                                        <div className="w-full bg-[#EEE8DD] dark:bg-[#1E2419] h-1.5 rounded-full overflow-hidden">
+                                            <div
+                                                className="h-full rounded-full bg-[#B9955B] transition-all duration-500"
+                                                style={{ width: `${Math.min(win.percentage, 100)}%` }}
+                                            />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="py-10 text-center text-xs text-[#777367] dark:text-[#B8B3A7] font-semibold">
+                                No detailed window activity recorded for this period yet.
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>
