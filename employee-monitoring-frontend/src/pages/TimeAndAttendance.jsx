@@ -16,7 +16,9 @@ import {
     AlertTriangle,
     ShieldAlert,
     X,
-    Loader
+    Loader,
+    MapPin,
+    ExternalLink
 } from 'lucide-react';
 import { GlobalCalendar } from '../components/GlobalCalendar';
 import { AddManualTimeModal } from '../components/AddManualTimeModal';
@@ -84,6 +86,8 @@ export function TimeAndAttendance() {
         clockIn,
         clockOut
     } = useAttendanceStore();
+
+    const [selectedLocationRow, setSelectedLocationRow] = useState(null);
 
     // Re-fetch all data when date range or filters change
     useEffect(() => {
@@ -360,9 +364,47 @@ export function TimeAndAttendance() {
                                                     {row.clockIn ? format(new Date(row.clockIn), 'hh:mm a') : '--'}
                                                     {row.clockIn && !row.clockOut && <Play size={10} className="text-[#5E7D64] fill-[#5E7D64] rotate-90" />}
                                                 </div>
+                                                {row.clockInLatitude != null && row.clockInLongitude != null ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelectedLocationRow(row)}
+                                                        className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#5E7D64] dark:text-[#8BB394] hover:underline cursor-pointer"
+                                                        title="View Clock-In & Clock-Out GPS Map"
+                                                    >
+                                                        <MapPin size={10} />
+                                                        {Number(row.clockInLatitude).toFixed(4)}, {Number(row.clockInLongitude).toFixed(4)}
+                                                    </button>
+                                                ) : row.clockInLocationStatus && row.clockInLocationStatus !== 'CAPTURED' ? (
+                                                    <div className="mt-1 text-[10px] font-medium text-[#958F80]">
+                                                        {row.clockInLocationStatus === 'PERMISSION_DENIED'
+                                                            ? 'GPS denied'
+                                                            : row.clockInLocationStatus === 'TIMEOUT'
+                                                            ? 'GPS timeout'
+                                                            : 'Location unavailable'}
+                                                    </div>
+                                                ) : null}
                                             </td>
                                             <td className="px-6 py-6 text-xs font-bold text-[#29291F] dark:text-[#F5F1E9]">
-                                                {row.clockOut ? format(new Date(row.clockOut), 'hh:mm a') : '--'}
+                                                <div>{row.clockOut ? format(new Date(row.clockOut), 'hh:mm a') : '--'}</div>
+                                                {row.clockOutLatitude != null && row.clockOutLongitude != null ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelectedLocationRow(row)}
+                                                        className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#5E7D64] dark:text-[#8BB394] hover:underline cursor-pointer"
+                                                        title="View Clock-In & Clock-Out GPS Map"
+                                                    >
+                                                        <MapPin size={10} />
+                                                        {Number(row.clockOutLatitude).toFixed(4)}, {Number(row.clockOutLongitude).toFixed(4)}
+                                                    </button>
+                                                ) : row.clockOut && row.clockOutLocationStatus && row.clockOutLocationStatus !== 'CAPTURED' ? (
+                                                    <div className="mt-1 text-[10px] font-medium text-[#958F80]">
+                                                        {row.clockOutLocationStatus === 'PERMISSION_DENIED'
+                                                            ? 'GPS denied'
+                                                            : row.clockOutLocationStatus === 'TIMEOUT'
+                                                            ? 'GPS timeout'
+                                                            : 'Location unavailable'}
+                                                    </div>
+                                                ) : null}
                                             </td>
                                             <td className="px-6 py-6 text-xs font-bold text-[#29291F] dark:text-[#F5F1E9]">
                                                 {formatDuration(row.duration, row.clockIn, row.clockOut)}
@@ -733,6 +775,127 @@ export function TimeAndAttendance() {
                         }
                     }}
                 />
+            )}
+
+            {/* Attendance Clock-In / Clock-Out GPS Map & Details Modal */}
+            {selectedLocationRow && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+                    <div className="w-full max-w-3xl rounded-2xl bg-[#F5F1E9] dark:bg-[#1E2419] border border-[#D6CDBC] dark:border-[#384232] shadow-2xl overflow-hidden">
+                        <div className="flex items-center justify-between px-6 py-4 border-b border-[#D6CDBC] dark:border-[#384232]">
+                            <div>
+                                <h3 className="text-base font-bold text-[#29291F] dark:text-[#F5F1E9]">
+                                    Attendance GPS Locations — {selectedLocationRow.employee?.fullName || 'Employee'}
+                                </h3>
+                                <p className="text-xs text-[#777367] dark:text-[#B8B3A7]">
+                                    {selectedLocationRow.date ? format(new Date(selectedLocationRow.date), 'MMM dd, yyyy') : ''}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setSelectedLocationRow(null)}
+                                className="p-2 rounded-lg text-[#777367] hover:bg-[#EAE2D3] dark:hover:bg-[#252B20]"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {[
+                                {
+                                    label: 'Clock In Location',
+                                    time: selectedLocationRow.clockIn,
+                                    lat: selectedLocationRow.clockInLatitude,
+                                    lng: selectedLocationRow.clockInLongitude,
+                                    accuracy: selectedLocationRow.clockInLocationAccuracy,
+                                    capturedAt: selectedLocationRow.clockInLocationAt,
+                                    status: selectedLocationRow.clockInLocationStatus,
+                                },
+                                {
+                                    label: 'Clock Out Location',
+                                    time: selectedLocationRow.clockOut,
+                                    lat: selectedLocationRow.clockOutLatitude,
+                                    lng: selectedLocationRow.clockOutLongitude,
+                                    accuracy: selectedLocationRow.clockOutLocationAccuracy,
+                                    capturedAt: selectedLocationRow.clockOutLocationAt,
+                                    status: selectedLocationRow.clockOutLocationStatus,
+                                },
+                            ].map((point) => {
+                                const hasCoords = point.lat != null && point.lng != null;
+                                const latNum = hasCoords ? Number(point.lat) : null;
+                                const lngNum = hasCoords ? Number(point.lng) : null;
+                                const delta = 0.005;
+                                const embedUrl = hasCoords
+                                    ? `https://www.openstreetmap.org/export/embed.html?bbox=${lngNum - delta}%2C${latNum - delta}%2C${lngNum + delta}%2C${latNum + delta}&layer=mapnik&marker=${latNum}%2C${lngNum}`
+                                    : null;
+                                const mapsUrl = hasCoords ? `https://www.google.com/maps?q=${latNum},${lngNum}` : null;
+
+                                return (
+                                    <div
+                                        key={point.label}
+                                        className="rounded-xl border border-[#D6CDBC] dark:border-[#384232] bg-white/70 dark:bg-[#252B20] p-4 flex flex-col gap-3"
+                                    >
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold uppercase tracking-wider text-[#29291F] dark:text-[#F5F1E9] flex items-center gap-1.5">
+                                                <MapPin size={14} className="text-[#5E7D64]" />
+                                                {point.label}
+                                            </span>
+                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#EEE8DD] dark:bg-[#1E2419] text-[#777367] dark:text-[#B8B3A7]">
+                                                {point.status || (point.time ? 'LOCATION_UNAVAILABLE' : 'PENDING')}
+                                            </span>
+                                        </div>
+
+                                        <div className="text-xs text-[#777367] dark:text-[#B8B3A7] space-y-1">
+                                            <div>
+                                                <span className="font-semibold">Time:</span>{' '}
+                                                {point.time ? format(new Date(point.time), 'hh:mm:ss a') : '--'}
+                                            </div>
+                                            <div>
+                                                <span className="font-semibold">Coordinates:</span>{' '}
+                                                {hasCoords ? `${latNum.toFixed(6)}, ${lngNum.toFixed(6)}` : 'Not available'}
+                                            </div>
+                                            <div>
+                                                <span className="font-semibold">Accuracy:</span>{' '}
+                                                {point.accuracy != null
+                                                    ? `±${Math.round(Number(point.accuracy))} m${Number(point.accuracy) > 100 ? ' (Approximate)' : ''}`
+                                                    : 'Not reported'}
+                                            </div>
+                                            {point.capturedAt && (
+                                                <div>
+                                                    <span className="font-semibold">Captured At:</span>{' '}
+                                                    {format(new Date(point.capturedAt), 'hh:mm:ss a')}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {hasCoords ? (
+                                            <>
+                                                <iframe
+                                                    title={point.label}
+                                                    src={embedUrl}
+                                                    className="w-full h-44 rounded-lg border border-[#D6CDBC] dark:border-[#384232]"
+                                                    loading="lazy"
+                                                />
+                                                <a
+                                                    href={mapsUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5E7D64] dark:text-[#8BB394] hover:underline"
+                                                >
+                                                    <ExternalLink size={12} />
+                                                    Open in Google Maps
+                                                </a>
+                                            </>
+                                        ) : (
+                                            <div className="h-44 rounded-lg border border-dashed border-[#D6CDBC] dark:border-[#384232] flex items-center justify-center text-xs text-[#958F80] text-center px-4">
+                                                No GPS coordinates recorded ({point.status || (point.time ? 'LOCATION_UNAVAILABLE' : 'Not clocked out yet')})
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
             )}
         </div>
     );

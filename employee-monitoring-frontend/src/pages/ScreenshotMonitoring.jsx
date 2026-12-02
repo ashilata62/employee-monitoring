@@ -71,6 +71,201 @@ const getImageUrl = (url) => {
   return `${cleanBase}${cleanPath}`;
 };
 
+// ─── Inline Live Screen Viewer Tab (Stream-Only, Never Saved) ─────────────────
+const LiveScreenTab = memo(({ employees = [], initialEmployeeId = '', socket }) => {
+  const [selectedEmpId, setSelectedEmpId] = useState(() => {
+    if (initialEmployeeId) return initialEmployeeId;
+    const onlineFirst = employees.find(e => e.status === 'online' || e.status === 'idle');
+    return onlineFirst?.id || employees[0]?.id || '';
+  });
+  const [streamStatus, setStreamStatus] = useState('IDLE'); // IDLE | CONNECTING | LIVE | OFFLINE | UNAVAILABLE
+  const [reconnectTick, setReconnectTick] = useState(0);
+  const videoRef = useRef(null);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (initialEmployeeId) {
+      setSelectedEmpId(initialEmployeeId);
+    }
+  }, [initialEmployeeId]);
+
+  const selectedEmployee = useMemo(
+    () => employees.find(e => String(e.id) === String(selectedEmpId)) || null,
+    [employees, selectedEmpId]
+  );
+
+  const isOnline = selectedEmployee?.status === 'online' || selectedEmployee?.status === 'idle';
+
+  useEffect(() => {
+    if (!socket || !selectedEmployee) {
+      setStreamStatus('IDLE');
+      return;
+    }
+
+    if (!isOnline) {
+      setStreamStatus('OFFLINE');
+      if (videoRef.current) videoRef.current.srcObject = null;
+      return;
+    }
+
+    setStreamStatus('CONNECTING');
+    let isEstablished = false;
+    let senderSocketId = null;
+
+    const pc = new RTCPeerConnection({
+      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+    });
+
+    const timeout = setTimeout(() => {
+      if (!isEstablished) setStreamStatus('UNAVAILABLE');
+    }, 15000);
+
+    pc.ontrack = (event) => {
+      isEstablished = true;
+      clearTimeout(timeout);
+      if (videoRef.current) {
+        videoRef.current.srcObject = event.streams[0];
+      }
+      setStreamStatus('LIVE');
+    };
+
+    const handleOffer = async ({ employeeId, offer, fromId }) => {
+      if (String(employeeId) !== String(selectedEmployee.id)) return;
+      senderSocketId = fromId;
+      try {
+        await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        socket.emit('live:answer', { employeeId: selectedEmployee.id, answer, targetId: fromId });
+      } catch (err) {
+        console.error('[LiveScreenTab] Offer handling failed:', err);
+      }
+    };
+
+    const handleCandidate = async ({ employeeId, candidate }) => {
+      if (employeeId && String(employeeId) !== String(selectedEmployee.id)) return;
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (err) {
+        console.error('[LiveScreenTab] Candidate failed:', err);
+      }
+    };
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate && senderSocketId) {
+        socket.emit('live:candidate', {
+          targetId: senderSocketId,
+          candidate: event.candidate,
+          forEmployeeId: selectedEmployee.id
+        });
+      }
+    };
+
+    socket.on('live:offer', handleOffer);
+    socket.on('live:candidate', handleCandidate);
+    socket.emit('live:request', { employeeId: selectedEmployee.id });
+
+    return () => {
+      clearTimeout(timeout);
+      socket.off('live:offer', handleOffer);
+      socket.off('live:candidate', handleCandidate);
+      socket.emit('live:stop', { employeeId: selectedEmployee.id });
+      pc.close();
+      if (videoRef.current) videoRef.current.srcObject = null;
+    };
+  }, [socket, selectedEmployee, isOnline, reconnectTick]);
+
+  const toggleFullscreen = () => {
+    if (!containerRef.current) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    } else {
+      containerRef.current.requestFullscreen?.().catch(() => {});
+    }
+  };
+
+  return (
+    <div className="space-y-5 animate-in fade-in duration-300">
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-[#FBF9F5] dark:bg-[#252B20] p-4 sm:p-5 rounded-2xl border border-[#D6CDBC] dark:border-[#384232] shadow-warm-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative">
+            <select
+              value={selectedEmpId}
+              onChange={(e) => setSelectedEmpId(e.target.value)}
+              className="appearance-none pl-3.5 pr-9 py-2.5 bg-[#EEE8DD] dark:bg-[#1E2419] border border-[#D6CDBC] dark:border-[#384232] rounded-xl text-xs font-bold text-[#29291F] dark:text-[#F5F1E9] cursor-pointer outline-none focus:border-[#B9955B]"
+            >
+              {employees.length === 0 && <option value="">No Employees Available</option>}
+              {employees.map(emp => (
+                <option key={emp.id} value={emp.id}>
+                  {(emp.name || emp.fullName)} — {(emp.status === 'online' || emp.status === 'idle') ? 'ONLINE' : 'OFFLINE'}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#777367] pointer-events-none" />
+          </div>
+
+          <span className={cn(
+            "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold uppercase tracking-wider border",
+            streamStatus === 'LIVE'
+              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+              : streamStatus === 'CONNECTING'
+                ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                : "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-400/30"
+          )}>
+            <span className={cn("h-2 w-2 rounded-full", streamStatus === 'LIVE' ? "bg-emerald-500 animate-pulse" : streamStatus === 'CONNECTING' ? "bg-amber-500 animate-pulse" : "bg-slate-400")} />
+            {streamStatus === 'LIVE' ? 'Live Streaming' : streamStatus === 'CONNECTING' ? 'Connecting...' : streamStatus === 'OFFLINE' ? 'Employee Offline' : streamStatus === 'UNAVAILABLE' ? 'Agent Not Responding' : 'Idle'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-semibold text-[#777367] dark:text-[#B8B3A7] hidden sm:inline">
+            View-only stream (not saved)
+          </span>
+          <button
+            onClick={() => setReconnectTick(t => t + 1)}
+            disabled={!selectedEmployee || !isOnline}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#30382B] hover:bg-[#3C4536] disabled:opacity-50 text-[#FDFBF7] text-xs font-semibold transition cursor-pointer"
+          >
+            <RefreshCw size={14} className={cn(streamStatus === 'CONNECTING' && "animate-spin")} />
+            <span>Reconnect</span>
+          </button>
+          <button
+            onClick={toggleFullscreen}
+            className="p-2 rounded-xl bg-[#EEE8DD] dark:bg-[#1E2419] border border-[#D6CDBC] dark:border-[#384232] text-[#29291F] dark:text-[#F5F1E9] hover:border-[#B9955B] transition cursor-pointer"
+            title="Toggle Fullscreen"
+          >
+            <Maximize size={15} />
+          </button>
+        </div>
+      </div>
+
+      <div ref={containerRef} className="relative aspect-video w-full bg-slate-950 rounded-2xl overflow-hidden border border-[#D6CDBC] dark:border-[#384232] shadow-lg flex items-center justify-center">
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          className={cn("w-full h-full object-contain transition-opacity duration-300", streamStatus === 'LIVE' ? "opacity-100" : "opacity-0")}
+        />
+        {streamStatus !== 'LIVE' && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6">
+            <Monitor className="h-14 w-14 text-slate-600 mb-3" />
+            <p className="text-sm font-bold text-slate-300">
+              {streamStatus === 'CONNECTING'
+                ? `Connecting to ${selectedEmployee?.name || selectedEmployee?.fullName || 'employee'}'s screen...`
+                : streamStatus === 'OFFLINE'
+                  ? `${selectedEmployee?.name || selectedEmployee?.fullName || 'Employee'} is currently offline.`
+                  : streamStatus === 'UNAVAILABLE'
+                    ? 'Live stream unavailable. Make sure the latest desktop agent is running on this employee’s PC.'
+                    : 'Select an online employee to view their live screen.'}
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
 // ─── Live Stream Viewer Component ───────────────────────────────────────────
 const LiveStreamModal = memo(({ isOpen, onClose, employee, socket }) => {
   const { employees: contextEmployees } = useRealTime();
@@ -160,6 +355,7 @@ const LiveStreamModal = memo(({ isOpen, onClose, employee, socket }) => {
       clearTimeout(timeout);
       socket.off('live:offer', handleOffer);
       socket.off('live:candidate', handleCandidate);
+      socket.emit('live:stop', { employeeId: employee.id });
       pc.close();
       pcRef.current = null;
     };
@@ -2232,9 +2428,9 @@ const ScreenshotCard = memo(({ id, employeeId, employee, timestamp, image, isBlu
                 {/* Header */}
                 <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 py-6 sm:py-8">
                   <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-                    <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">Screenshots & Screen Recording</h1>
+                    <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">Screenshots &amp; Live Screen</h1>
 
-                    {/* Main Navigation Tabs (Phase 2) */}
+                    {/* Main Navigation Tabs */}
                     <div className="flex items-center gap-1.5 bg-[#EEE8DD] dark:bg-[#252B20] p-1.5 rounded-xl border border-[#D6CDBC] dark:border-[#384232]">
                       <button
                         onClick={() => setActiveMainTab('screenshots')}
@@ -2256,25 +2452,20 @@ const ScreenshotCard = memo(({ id, employeeId, employee, timestamp, image, isBlu
                       </button>
 
                       <button
-                        onClick={() => {
-                          setActiveMainTab('videos');
-                          fetchVideos();
-                        }}
+                        onClick={() => setActiveMainTab('live')}
                         className={cn(
                           "flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer",
-                          activeMainTab === 'videos'
+                          activeMainTab === 'live'
                             ? "bg-[#30382B] text-[#FDFBF7] shadow-warm-xs"
                             : "text-[#777367] hover:text-[#29291F] dark:hover:text-[#F5F1E9]"
                         )}
                       >
-                        <Video size={15} className={activeMainTab === 'videos' ? "text-[#D3B98D]" : ""} />
-                        <span>Video Recordings</span>
+                        <Monitor size={15} className={activeMainTab === 'live' ? "text-[#D3B98D]" : ""} />
+                        <span>Live Screen</span>
                         <span className={cn(
-                          "text-[10px] px-2 py-0.5 rounded-full font-bold",
-                          activeMainTab === 'videos' ? "bg-[#3C4536] text-[#D3B98D]" : "bg-[#D6CDBC]/50 text-[#777367]"
-                        )}>
-                          {videoRecordings.length}
-                        </span>
+                          "h-2 w-2 rounded-full",
+                          activeMainTab === 'live' ? "bg-emerald-400 animate-pulse" : "bg-emerald-500/70"
+                        )} />
                       </button>
                     </div>
                   </div>
@@ -2716,268 +2907,13 @@ const ScreenshotCard = memo(({ id, employeeId, employee, timestamp, image, isBlu
                         </>
       )}
 
-                        {/* ── Video Recordings Tab View (Phase 2) ─────────────────────────── */}
-                        {activeMainTab === 'videos' && (
-                          <div className="space-y-6 animate-in fade-in duration-300">
-                            {/* Filter & Control Bar */}
-                            <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-[1.5rem] border border-slate-200 dark:border-slate-800 shadow-sm">
-                              <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
-                                {/* Search input */}
-                                <div className="relative flex-1 min-w-[200px] max-w-sm">
-                                  <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                                  <input
-                                    type="text"
-                                    value={videoSearchQuery}
-                                    onChange={(e) => setVideoSearchQuery(e.target.value)}
-                                    placeholder="Search recordings by employee..."
-                                    className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-xs font-bold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                                  />
-                                  {videoSearchQuery && (
-                                    <button onClick={() => setVideoSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                                      <X size={14} />
-                                    </button>
-                                  )}
-                                </div>
-
-                                {/* Employee Filter Dropdown */}
-                                {role !== 'EMPLOYEE' && (
-                                  <div className="relative">
-                                    <select
-                                      value={videoEmployeeFilter}
-                                      onChange={(e) => setVideoEmployeeFilter(e.target.value)}
-                                      className="appearance-none pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                                    >
-                                      <option value="All">All Employees ({contextEmployees.length})</option>
-                                      {contextEmployees.map(emp => (
-                                        <option key={emp.id} value={emp.id}>{emp.name || emp.fullName}</option>
-                                      ))}
-                                    </select>
-                                    <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                                  </div>
-                                )}
-
-                                {/* Date Filter Input */}
-                                <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 px-3 py-1.5 rounded-xl">
-                                  <Calendar size={14} className="text-primary-500" />
-                                  <input
-                                    type="date"
-                                    value={videoDateFilter}
-                                    onChange={(e) => setVideoDateFilter(e.target.value)}
-                                    className="bg-transparent text-xs font-bold text-slate-700 dark:text-slate-300 focus:outline-none cursor-pointer"
-                                  />
-                                  {videoDateFilter && (
-                                    <button
-                                      onClick={() => setVideoDateFilter('')}
-                                      className="text-slate-400 hover:text-slate-600 text-xs font-bold ml-1"
-                                      title="Clear date filter"
-                                    >
-                                      <X size={12} />
-                                    </button>
-                                  )}
-                                </div>
-
-                                {/* Quick Today Filter */}
-                                <button
-                                  onClick={() => {
-                                    const todayStr = new Date().toISOString().slice(0, 10);
-                                    setVideoDateFilter(videoDateFilter === todayStr ? '' : todayStr);
-                                  }}
-                                  className={cn(
-                                    "px-3 py-2 rounded-xl text-xs font-bold transition-all border",
-                                    videoDateFilter === new Date().toISOString().slice(0, 10)
-                                      ? "bg-primary-600 text-white border-primary-600"
-                                      : "bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700/60 hover:bg-slate-100"
-                                  )}
-                                >
-                                  Today
-                                </button>
-                              </div>
-
-                              {/* Refresh & Summary Counter */}
-                              <div className="flex items-center gap-3">
-                                <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                                  {filteredVideoRecordings.length} {filteredVideoRecordings.length === 1 ? 'recording' : 'recordings'}
-                                </span>
-                                <button
-                                  onClick={fetchVideos}
-                                  disabled={loadingVideos}
-                                  className="p-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl transition-all disabled:opacity-50"
-                                  title="Refresh video list"
-                                >
-                                  <RefreshCw size={16} className={cn(loadingVideos && "animate-spin text-primary-500")} />
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Content: Loading, Empty, or Video Cards Grid */}
-                            {loadingVideos ? (
-                              <div className="flex flex-col items-center justify-center py-28 px-4 space-y-4">
-                                <div className="h-14 w-14 border-4 border-primary-500/20 border-t-primary-500 rounded-full animate-spin" />
-                                <p className="text-sm font-bold text-slate-500 dark:text-slate-400">Loading video recordings...</p>
-                              </div>
-                            ) : filteredVideoRecordings.length === 0 ? (
-                              <div className="flex flex-col items-center justify-center py-24 px-4 bg-white dark:bg-slate-900 rounded-[2rem] border border-slate-200 dark:border-slate-800 text-center">
-                                <div className="h-20 w-20 rounded-3xl bg-primary-50 dark:bg-primary-500/10 flex items-center justify-center text-primary-600 dark:text-primary-400 mb-4 shadow-inner">
-                                  <Video size={36} />
-                                </div>
-                                <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2">No Video Recordings Found</h3>
-                                <p className="text-sm font-medium text-slate-500 dark:text-slate-400 max-w-md mb-6 leading-relaxed">
-                                  Screen video recordings are captured in 5-minute chunks when employees run the Screen Tracker, or you can record a real screen session right now.
-                                </p>
-                                <div className="flex flex-wrap items-center justify-center gap-3">
-                                  {role !== 'EMPLOYEE' && (
-                                    <>
-                                      {!isRecordingVideo ? (
-                                        <button
-                                          onClick={handleStartScreenRecording}
-                                          disabled={isUploadingVideo}
-                                          className="px-5 py-2.5 bg-rose-500 hover:bg-rose-600 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-md active:scale-95 flex items-center gap-2 cursor-pointer"
-                                        >
-                                          {isUploadingVideo ? (
-                                            <>
-                                              <Loader2 size={16} className="animate-spin" />
-                                              <span>Saving Video...</span>
-                                            </>
-                                          ) : (
-                                            <>
-                                              <Video size={16} />
-                                              <span>Record Screen Video Now</span>
-                                            </>
-                                          )}
-                                        </button>
-                                      ) : (
-                                        <button
-                                          onClick={handleStopScreenRecording}
-                                          className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-all shadow-md active:scale-95 flex items-center gap-2 animate-pulse"
-                                        >
-                                          <Square size={14} className="fill-current" />
-                                          <span>Stop & Save Recording ({formatRecordingTimer(recordingSeconds)})</span>
-                                        </button>
-                                      )}
-                                    </>
-                                  )}
-                                  {(videoEmployeeFilter !== 'All' || videoDateFilter || videoSearchQuery) && (
-                                    <button
-                                      onClick={() => {
-                                        setVideoEmployeeFilter('All');
-                                        setVideoDateFilter('');
-                                        setVideoSearchQuery('');
-                                      }}
-                                      className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95"
-                                    >
-                                      Clear All Filters
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
-                                {filteredVideoRecordings.map((recording) => {
-                                  const recDate = new Date(recording.createdAt);
-                                  const dateStr = recDate.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
-                                  const timeStr = recDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                                  const empName = recording.employee?.fullName || 'Employee';
-                                  const initial = empName.charAt(0).toUpperCase();
-
-                                  return (
-                                    <div
-                                      key={recording.id}
-                                      className="group bg-white dark:bg-slate-900 rounded-[1.75rem] border border-slate-200 dark:border-slate-800/80 shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col hover:-translate-y-1"
-                                    >
-                                      {/* Video Thumbnail / Preview Area */}
-                                      <div
-                                        onClick={() => handleOpenVideoPlayback(recording)}
-                                        className="relative aspect-video bg-slate-950 flex items-center justify-center cursor-pointer overflow-hidden group/thumb"
-                                      >
-                                        <video
-                                          src={`${getImageUrl(recording.fileUrl)}#t=0.5`}
-                                          preload="metadata"
-                                          className="w-full h-full object-cover opacity-70 group-hover/thumb:opacity-90 group-hover/thumb:scale-105 transition-all duration-300"
-                                        />
-
-                                        {/* Status Chip (Top Left) */}
-                                        <div className="absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 text-white text-[10px] font-black uppercase tracking-wider">
-                                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                                          <span>5m Chunk</span>
-                                        </div>
-
-                                        {/* Size Badge (Top Right) */}
-                                        <div className="absolute top-3 right-3 px-2 py-0.5 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 text-white/90 text-[10px] font-bold">
-                                          {recording.sizeMb ? `${recording.sizeMb} MB` : 'WebM'}
-                                        </div>
-
-                                        {/* Play Button Overlay */}
-                                        <div className="absolute inset-0 flex items-center justify-center bg-black/30 group-hover/thumb:bg-black/10 transition-colors">
-                                          <div className="h-12 w-12 rounded-full bg-white/90 dark:bg-primary-600 text-slate-900 dark:text-white flex items-center justify-center shadow-2xl transform group-hover/thumb:scale-110 transition-transform">
-                                            <Play size={20} className="translate-x-0.5" />
-                                          </div>
-                                        </div>
-
-                                        {/* Timestamp Overlay (Bottom) */}
-                                        <div className="absolute bottom-2 left-2 right-2 flex justify-between items-center text-[11px] text-white/80 font-bold bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-md">
-                                          <span>{timeStr}</span>
-                                          <span className="text-emerald-400">Recorded</span>
-                                        </div>
-                                      </div>
-
-                                      {/* Card Body */}
-                                      <div className="p-4 flex flex-col flex-1 justify-between gap-3">
-                                        {/* Employee info */}
-                                        <div className="flex items-center gap-2.5">
-                                          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-primary-500 to-indigo-600 text-white font-black text-xs flex items-center justify-center shadow-sm">
-                                            {initial}
-                                          </div>
-                                          <div className="flex-1 min-w-0">
-                                            <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                                              {empName}
-                                            </h4>
-                                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                              {dateStr}
-                                            </p>
-                                          </div>
-                                        </div>
-
-                                        {/* Action buttons */}
-                                        <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-                                          <button
-                                            onClick={() => handleOpenVideoPlayback(recording)}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 bg-primary-50 dark:bg-primary-500/10 hover:bg-primary-100 dark:hover:bg-primary-500/20 text-primary-600 dark:text-primary-400 rounded-xl text-xs font-bold transition-colors"
-                                          >
-                                            <Play size={14} />
-                                            <span>Play</span>
-                                          </button>
-
-                                          <div className="flex items-center gap-1">
-                                            <a
-                                              href={getImageUrl(recording.fileUrl)}
-                                              download={`recording-${recording.id.slice(0, 8)}.webm`}
-                                              className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
-                                              title="Download Recording"
-                                            >
-                                              <Download size={15} />
-                                            </a>
-
-                                            {role === 'ADMIN' && (
-                                              <button
-                                                onClick={() => {
-                                                  setVideoToDelete(recording.id);
-                                                  setIsVideoDeleteModalOpen(true);
-                                                }}
-                                                className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg transition-colors"
-                                                title="Delete Recording"
-                                              >
-                                                <Trash2 size={15} />
-                                              </button>
-                                            )}
-                                          </div>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
+                        {/* ── Live Screen Tab View (View-Only, Never Saved) ───────────────── */}
+                        {activeMainTab === 'live' && (
+                          <LiveScreenTab
+                            employees={contextEmployees}
+                            initialEmployeeId={selectedFilters.employees[0] || employeeParam || ''}
+                            socket={socket}
+                          />
                         )}
 
                       </div>

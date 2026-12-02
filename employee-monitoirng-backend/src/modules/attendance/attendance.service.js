@@ -1,8 +1,54 @@
 const prisma = require('../../config/db');
 const { getIO, updateSessionStatus } = require('../../socket/server');
 
+function normalizeGpsPayload(gps = {}) {
+    const lat = gps?.latitude;
+    const lng = gps?.longitude;
+    const hasValidCoords =
+        lat !== null &&
+        lat !== undefined &&
+        lng !== null &&
+        lng !== undefined &&
+        lat !== '' &&
+        lng !== '' &&
+        Number.isFinite(Number(lat)) &&
+        Number.isFinite(Number(lng)) &&
+        Math.abs(Number(lat)) <= 90 &&
+        Math.abs(Number(lng)) <= 180;
+
+    if (hasValidCoords) {
+        const parsedAt =
+            gps.locationTimestamp && !Number.isNaN(Date.parse(gps.locationTimestamp))
+                ? new Date(gps.locationTimestamp)
+                : new Date();
+        const parsedAccuracy =
+            gps.accuracy !== null &&
+            gps.accuracy !== undefined &&
+            gps.accuracy !== '' &&
+            Number.isFinite(Number(gps.accuracy)) &&
+            Number(gps.accuracy) >= 0
+                ? Number(gps.accuracy)
+                : null;
+        return {
+            latitude: Number(lat),
+            longitude: Number(lng),
+            accuracy: parsedAccuracy,
+            locationAt: parsedAt,
+            locationStatus: gps.locationStatus || 'CAPTURED',
+        };
+    }
+
+    return {
+        latitude: null,
+        longitude: null,
+        accuracy: null,
+        locationAt: null,
+        locationStatus: gps?.locationStatus || 'LOCATION_UNAVAILABLE',
+    };
+}
+
 const attendanceService = {
-    clockIn: async (employeeId, organizationId) => {
+    clockIn: async (employeeId, organizationId, gpsPayload = {}) => {
         // Check if employee is deactivated
         const employee = await prisma.employee.findUnique({ where: { id: employeeId }, select: { status: true } });
         if (!employee) throw new Error('Employee not found');
@@ -92,6 +138,8 @@ const attendanceService = {
             }
         }
 
+        const gps = normalizeGpsPayload(gpsPayload);
+
         const attendance = await prisma.attendance.create({
             data: {
                 employeeId,
@@ -100,6 +148,11 @@ const attendanceService = {
                 clockIn: now,
                 status: 'PRESENT',
                 late,
+                clockInLatitude: gps.latitude,
+                clockInLongitude: gps.longitude,
+                clockInLocationAccuracy: gps.accuracy,
+                clockInLocationAt: gps.locationAt,
+                clockInLocationStatus: gps.locationStatus,
             }
         });
 
@@ -169,7 +222,7 @@ const attendanceService = {
         return { ...attendance, openBreak: null, totalBreakSeconds: 0 };
     },
 
-    clockOut: async (employeeId, customClockOutTime = null) => {
+    clockOut: async (employeeId, customClockOutTime = null, gpsPayload = {}) => {
         const now = customClockOutTime ? new Date(customClockOutTime) : new Date();
 
         // Find the most recent active session regardless of date
@@ -237,11 +290,18 @@ const attendanceService = {
         const grossDuration = Math.floor((now - attendance.clockIn) / 1000); // in seconds
         const netDuration = Math.max(0, grossDuration - breakSeconds);
 
+        const gps = normalizeGpsPayload(gpsPayload);
+
         const updatedAttendance = await prisma.attendance.update({
             where: { id: attendance.id },
             data: {
                 clockOut: now,
                 duration: netDuration,
+                clockOutLatitude: gps.latitude,
+                clockOutLongitude: gps.longitude,
+                clockOutLocationAccuracy: gps.accuracy,
+                clockOutLocationAt: gps.locationAt,
+                clockOutLocationStatus: gps.locationStatus,
             }
         });
 
@@ -387,6 +447,16 @@ const attendanceService = {
                     sessionCount: 0,
                     late: false,
                     hasOpen: false,
+                    clockInLatitude: row.clockInLatitude ?? null,
+                    clockInLongitude: row.clockInLongitude ?? null,
+                    clockInLocationAccuracy: row.clockInLocationAccuracy ?? null,
+                    clockInLocationAt: row.clockInLocationAt ?? null,
+                    clockInLocationStatus: row.clockInLocationStatus ?? null,
+                    clockOutLatitude: null,
+                    clockOutLongitude: null,
+                    clockOutLocationAccuracy: null,
+                    clockOutLocationAt: null,
+                    clockOutLocationStatus: null,
                 });
             }
 
@@ -396,11 +466,28 @@ const attendanceService = {
 
             if (row.clockIn && (!agg.clockIn || new Date(row.clockIn) < new Date(agg.clockIn))) {
                 agg.clockIn = row.clockIn;
+                agg.clockInLatitude = row.clockInLatitude ?? null;
+                agg.clockInLongitude = row.clockInLongitude ?? null;
+                agg.clockInLocationAccuracy = row.clockInLocationAccuracy ?? null;
+                agg.clockInLocationAt = row.clockInLocationAt ?? null;
+                agg.clockInLocationStatus = row.clockInLocationStatus ?? null;
+            } else if (!agg.clockInLocationStatus && row.clockInLocationStatus) {
+                // If earlier session predated GPS tracking (status === null), surface the day's captured GPS
+                agg.clockInLatitude = row.clockInLatitude ?? null;
+                agg.clockInLongitude = row.clockInLongitude ?? null;
+                agg.clockInLocationAccuracy = row.clockInLocationAccuracy ?? null;
+                agg.clockInLocationAt = row.clockInLocationAt ?? null;
+                agg.clockInLocationStatus = row.clockInLocationStatus ?? null;
             }
 
             if (!row.clockOut) {
                 agg.hasOpen = true;
                 agg.clockOut = null;
+                agg.clockOutLatitude = null;
+                agg.clockOutLongitude = null;
+                agg.clockOutLocationAccuracy = null;
+                agg.clockOutLocationAt = null;
+                agg.clockOutLocationStatus = null;
                 agg.duration += Math.floor((now - new Date(row.clockIn).getTime()) / 1000);
             } else {
                 const seg =
@@ -410,6 +497,11 @@ const attendanceService = {
                 if (!agg.hasOpen) {
                     if (!agg.clockOut || new Date(row.clockOut) > new Date(agg.clockOut)) {
                         agg.clockOut = row.clockOut;
+                        agg.clockOutLatitude = row.clockOutLatitude ?? null;
+                        agg.clockOutLongitude = row.clockOutLongitude ?? null;
+                        agg.clockOutLocationAccuracy = row.clockOutLocationAccuracy ?? null;
+                        agg.clockOutLocationAt = row.clockOutLocationAt ?? null;
+                        agg.clockOutLocationStatus = row.clockOutLocationStatus ?? null;
                     }
                 }
             }
@@ -504,6 +596,7 @@ const attendanceService = {
     getShifts: async (organizationId, filters = {}) => {
         const where = { organizationId };
         if (filters.employeeId) where.employeeId = filters.employeeId;
+        if (filters.teamId) where.employee = { ...(where.employee || {}), teamId: filters.teamId };
         if (filters.startDate && filters.endDate) {
             where.date = {
                 gte: new Date(filters.startDate),
@@ -589,6 +682,7 @@ const attendanceService = {
     getTimeOffs: async (organizationId, filters = {}) => {
         const where = { organizationId };
         if (filters.employeeId) where.employeeId = filters.employeeId;
+        if (filters.teamId) where.employee = { ...(where.employee || {}), teamId: filters.teamId };
         if (filters.startDate && filters.endDate) {
             where.startDate = { lte: new Date(filters.endDate) };
             where.endDate = { gte: new Date(filters.startDate) };
@@ -619,6 +713,21 @@ const attendanceService = {
             const emp = await prisma.employee.findUnique({ where: { id: employeeId }, select: { status: true } });
             if (emp && emp.status === 'DEACTIVATED') {
                 throw new Error('Deactivated employees cannot start a break');
+            }
+            if (emp && emp.status === 'BREAK') {
+                const err = new Error('Break is already active');
+                err.statusCode = 400;
+                throw err;
+            }
+
+            const activeAttendance = await prisma.attendance.findFirst({
+                where: { employeeId, clockOut: null },
+                select: { id: true },
+            });
+            if (!activeAttendance) {
+                const err = new Error('Cannot start break: No active clock-in session found');
+                err.statusCode = 400;
+                throw err;
             }
 
             await prisma.employee.update({
@@ -762,8 +871,7 @@ const attendanceService = {
                         productivity: 'PRODUCTIVE',
                         duration: 0,
                         timestamp: new Date(),
-                        appWebsite: 'Work Session',
-                        title: 'Active Work Session'
+                        appWebsite: 'Work Session'
                     }
                 });
             } catch (aErr) {

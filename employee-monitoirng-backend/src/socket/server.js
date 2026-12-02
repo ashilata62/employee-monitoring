@@ -245,12 +245,31 @@ const initSocketServer = (server) => {
         // ─── WebRTC Live Monitoring Events ───────────────────────────────────
         
         // 1. Admin requests to view live: Admin -> Employee (Broadcasting to all sessions of this employee)
-        socket.on('live:request', ({ employeeId }) => {
+        socket.on('live:request', async ({ employeeId: targetEmpId }) => {
             if (role !== 'ADMIN' && role !== 'MANAGER') return;
-            
+            if (!targetEmpId || !organizationId) return;
+            const emp = await prisma.employee.findFirst({
+                where: { id: targetEmpId, organizationId },
+                select: { id: true }
+            }).catch(() => null);
+            if (!emp) return;
+
             // Emit to the entire employee room so that any active tracker session can respond
-            io.to(`employee_${employeeId}`).emit('live:request', { requesterId: socket.id });
-            logger.info(`Live request from ${socket.id} to employee room employee_${employeeId}`);
+            io.to(`employee_${targetEmpId}`).emit('live:request', { requesterId: socket.id });
+            logger.info(`Live request from ${socket.id} to employee room employee_${targetEmpId}`);
+        });
+
+        // 1b. Admin stops viewing live screen
+        socket.on('live:stop', async ({ employeeId: targetEmpId }) => {
+            if (role !== 'ADMIN' && role !== 'MANAGER') return;
+            if (!targetEmpId || !organizationId) return;
+            const emp = await prisma.employee.findFirst({
+                where: { id: targetEmpId, organizationId },
+                select: { id: true }
+            }).catch(() => null);
+            if (!emp) return;
+
+            io.to(`employee_${targetEmpId}`).emit('live:stop', { requesterId: socket.id });
         });
 
         // 2. Employee sends offer: Employee -> Requester (Admin)

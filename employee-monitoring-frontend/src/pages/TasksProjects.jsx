@@ -242,7 +242,7 @@ const CreateTaskModal = ({ isOpen, onClose, onSave, defaultStatus = 'Backlog', e
                         <label className="block text-[10px] font-bold text-[#777367] dark:text-[#B8B3A7] uppercase tracking-[0.14em] mb-1.5">Estimated Hours (Optional)</label>
                         <input 
                             type="number" 
-                            step="0.5" 
+                            step="any" 
                             min="0.1" 
                             value={estimatedHours} 
                             onChange={e => setEstimatedHours(e.target.value)} 
@@ -561,7 +561,7 @@ const EditTaskModal = ({ isOpen, onClose, onSave, task, employees = [], projects
                         <label className="block text-[10px] font-bold text-[#777367] dark:text-[#B8B3A7] uppercase tracking-[0.14em] mb-1.5">Estimated Hours</label>
                         <input 
                             type="number" 
-                            step="0.5" 
+                            step="any" 
                             min="0.1" 
                             value={estimatedHours} 
                             onChange={e => setEstimatedHours(e.target.value)} 
@@ -769,10 +769,10 @@ const KanbanColumn = ({ title, tasks, status, color, onAdd, updateTaskStatus, on
                         }
                     };
 
-                    const isManager = role?.toUpperCase() === 'MANAGER';
-                    const canEdit = isManager;
-                    const canDelete = isManager;
-                    const canMove = isManager;
+                    const canManageTasks = ['ADMIN', 'MANAGER'].includes(role?.toUpperCase());
+                    const canEdit = canManageTasks;
+                    const canDelete = canManageTasks;
+                    const canMove = canManageTasks;
 
                     const handleAdvanceStage = async (e) => {
                         e.stopPropagation();
@@ -1160,10 +1160,11 @@ export function TasksProjects() {
         addProject(projectData);
     };
 
-    // Edit / Delete handlers (Exclusive to MANAGER)
+    // Edit / Delete handlers (ADMIN & MANAGER)
+    const canManageTasks = ['ADMIN', 'MANAGER'].includes(role?.toUpperCase());
+
     const handleEditTask = (task) => {
-        const isManager = role?.toUpperCase() === 'MANAGER';
-        if (!isManager) {
+        if (!canManageTasks) {
             return;
         }
         setEditingTask(task);
@@ -1171,8 +1172,7 @@ export function TasksProjects() {
     };
 
     const handleDeleteTask = async (taskId) => {
-        const isManager = role?.toUpperCase() === 'MANAGER';
-        if (!isManager) {
+        if (!canManageTasks) {
             return;
         }
         if (window.confirm('Delete this task? This cannot be undone.')) {
@@ -1181,8 +1181,7 @@ export function TasksProjects() {
     };
 
     const handleUpdateTask = async (id, taskData) => {
-        const isManager = role?.toUpperCase() === 'MANAGER';
-        if (!isManager) {
+        if (!canManageTasks) {
             return;
         }
         const normStatus = normalizeTaskStatus(taskData.status);
@@ -1275,9 +1274,10 @@ export function TasksProjects() {
         // 3. Dynamic Billable / Tracked Hours
         // Sum from tasks actual tracked time & active live timer
         const taskSeconds = relevantTasks.reduce((acc, t) => {
-            const fromTimer = (timer.isRunning && timer.currentTask === t.id) ? timer.seconds : 0;
             const fromTask = t.actualSeconds || (t.actualHours ? t.actualHours * 3600 : 0);
-            return acc + fromTimer + fromTask;
+            const fromTimer = (timer.isRunning && timer.currentTask === t.id) ? timer.seconds : 0;
+            const fromStore = (!timer.isRunning && taskDurations?.[t.id]) ? taskDurations[t.id] : 0;
+            return acc + Math.max(fromTask, fromTimer, fromStore);
         }, 0);
         const taskHours = taskSeconds / 3600;
 

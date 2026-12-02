@@ -88,7 +88,7 @@ export function ProductivityStackedChart({
     return (
         <div className="bg-[#EEE8DD] dark:bg-[#252B20] rounded-2xl border border-[#D6CDBC] dark:border-[#384232] shadow-warm-xs mb-8 overflow-hidden">
             {/* Header with Subtabs & Export button */}
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-[#D6CDBC] dark:border-[#384232]">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 px-3 sm:px-6 py-3 sm:py-4 border-b border-[#D6CDBC] dark:border-[#384232]">
                 <button
                     onClick={() => setActiveTab('Timeline')}
                     className={`font-serif text-sm font-semibold transition-colors cursor-pointer ${

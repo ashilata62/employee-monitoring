@@ -56,7 +56,7 @@ if (!electron.powerMonitor) {
         on: () => { }
     };
 }
-const { app, BrowserWindow, ipcMain, powerMonitor, Tray, Menu, Notification, nativeImage } = electron;
+const { app, BrowserWindow, ipcMain, powerMonitor, Tray, Menu, Notification, nativeImage, desktopCapturer } = electron;
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -832,9 +832,85 @@ let heartbeatInterval = null;
 let idleMonitoringInterval = null;
 let projectSyncInterval = null;
 
+function initAgentSocket() {
+    if (!io || !agentState.agentToken || !agentState.employeeId) return;
+    if (socket && socket.connected) return;
+    if (socket) {
+        try { socket.disconnect(); } catch (e) {}
+        socket = null;
+    }
+
+    try {
+        socket = io(API_URL, {
+            auth: { token: agentState.agentToken },
+            transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionDelay: 5000
+        });
+
+        socket.on('connect', () => {
+            console.log(`[Desktop Agent] Socket connected (${socket.id}) for live screen & events.`);
+        });
+
+        socket.on('live:request', async ({ requesterId }) => {
+            try {
+                if (!desktopCapturer || !mainWindow || mainWindow.isDestroyed()) return;
+                const sources = await desktopCapturer.getSources({ types: ['screen'] });
+                if (!sources || sources.length === 0) return;
+                mainWindow.webContents.send('live:start-stream', {
+                    requesterId,
+                    sourceId: sources[0].id
+                });
+            } catch (err) {
+                console.error('[LiveScreen] Failed to get desktop source:', err.message);
+            }
+        });
+
+        socket.on('live:answer', ({ answer }) => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                mainWindow.webContents.send('live:answer', { answer });
+            }
+        });
+
+        socket.on('live:candidate', ({ candidate }) => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                mainWindow.webContents.send('live:candidate', { candidate });
+            }
+        });
+
+        socket.on('live:stop', ({ requesterId }) => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                mainWindow.webContents.send('live:stop-stream', { requesterId });
+            }
+        });
+
+        socket.on('connect_error', (err) => {
+            console.warn('[Desktop Agent] Socket connect_error:', err.message);
+        });
+    } catch (err) {
+        console.error('[Desktop Agent] Socket init failed:', err.message);
+    }
+}
+
+ipcMain.on('live:send-offer', (_event, { requesterId, offer }) => {
+    if (socket && socket.connected) {
+        socket.emit('live:offer', { requesterId, offer });
+    }
+});
+
+ipcMain.on('live:send-candidate', (_event, { targetId, candidate }) => {
+    if (socket && socket.connected) {
+        socket.emit('live:candidate', { targetId, candidate });
+    }
+});
+
+let initialScreenshotTimeout = null;
+
 function startMonitoringLoops() {
     if (agentState.isTracking) return;
     agentState.isTracking = true;
+
+    initAgentSocket();
 
     console.log('[Desktop Agent] Monitoring loops started.');
 
@@ -879,8 +955,9 @@ function startMonitoringLoops() {
     idleMonitoringInterval = setInterval(checkIdleActivity, idleConfig.checkIntervalMs);
     checkIdleActivity(); // Immediate first check
 
-    // 3. Routine Screenshot & Activity Log (every 1 minute)
-    routineScreenshotInterval = setInterval(async () => {
+    // 3. Routine Screenshot & Activity Log (initial capture after 10s, then every 1 minute)
+    const captureAndSendRoutineActivity = async () => {
+        if (!agentState.isTracking) return;
         try {
             const { appName, windowTitle } = await getActiveWindowInfo();
             const screenshotUrl = await captureScreenBase64().catch(() => null);
@@ -897,7 +974,10 @@ function startMonitoringLoops() {
         } catch (err) {
             console.error('[Routine Screenshot Error]:', err.message);
         }
-    }, 1 * 60 * 1000);
+    };
+
+    routineScreenshotInterval = setInterval(captureAndSendRoutineActivity, 1 * 60 * 1000);
+    initialScreenshotTimeout = setTimeout(captureAndSendRoutineActivity, 10 * 1000);
 
     // 4. Heartbeat (every 60 seconds)
     heartbeatInterval = setInterval(sendHeartbeat, 60 * 1000);
@@ -911,15 +991,21 @@ function startMonitoringLoops() {
 function stopMonitoringLoops() {
     if (activityMonitoringInterval) clearInterval(activityMonitoringInterval);
     if (routineScreenshotInterval) clearInterval(routineScreenshotInterval);
+    if (initialScreenshotTimeout) clearTimeout(initialScreenshotTimeout);
     if (heartbeatInterval) clearInterval(heartbeatInterval);
     if (idleMonitoringInterval) clearInterval(idleMonitoringInterval);
     if (projectSyncInterval) clearInterval(projectSyncInterval);
     activityMonitoringInterval = null;
     routineScreenshotInterval = null;
+    initialScreenshotTimeout = null;
     heartbeatInterval = null;
     idleMonitoringInterval = null;
     projectSyncInterval = null;
     agentState.isTracking = false;
+    if (socket) {
+        try { socket.disconnect(); } catch (e) {}
+        socket = null;
+    }
     console.log('[Desktop Agent] Monitoring loops stopped.');
 }
 
@@ -1200,9 +1286,12 @@ app.whenReady().then(() => {
     createWindow();
     createTray();
 
-    // Auto-resume background monitoring if previously authorized and active
+    // Auto-resume background monitoring and ensure Windows Startup Auto-Run is enabled
     if (agentState.agentToken && agentState.employeeId && agentState.permissionsCompleted && agentState.status === 'active') {
         console.log(`[Desktop Agent] Active session detected. Auto-starting monitoring loops for employee: ${agentState.employeeId}...`);
+        if (!isStartupAutoRunEnabled()) {
+            setStartupAutoRun(true);
+        }
         startMonitoringLoops();
     }
 
@@ -1341,6 +1430,7 @@ ipcMain.handle('complete-permissions', (_event, permissions) => {
     });
 
     if (agentState.status === 'active') {
+        setStartupAutoRun(true);
         startMonitoringLoops();
     }
     return { success: true };
@@ -1384,6 +1474,9 @@ ipcMain.handle('complete-setup', async (_event, data) => {
             });
 
             console.log(`[AgentSetup] Registration succeeded for: ${agentState.employeeId}. Status: ${agentState.status}`);
+            if (agentState.status === 'active') {
+                setStartupAutoRun(true);
+            }
             return { success: true, agent: res.data.data.agent };
         }
         return { success: false, error: res.data?.message || 'Registration failed on server' };

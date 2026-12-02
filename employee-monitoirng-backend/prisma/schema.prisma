@@ -238,17 +238,27 @@ model Task {
 }
 
 model Attendance {
-  id             String       @id @default(uuid())
-  date           DateTime     @db.Date
-  clockIn        DateTime
-  clockOut       DateTime?
-  status         String       @default("PRESENT")
-  late           Boolean      @default(false)
-  duration       Int          @default(0)
-  employeeId     String
-  organizationId String
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  id                     String       @id @default(uuid())
+  date                   DateTime     @db.Date
+  clockIn                DateTime
+  clockOut               DateTime?
+  status                 String       @default("PRESENT")
+  late                   Boolean      @default(false)
+  duration               Int          @default(0)
+  clockInLatitude         Float?
+  clockInLongitude        Float?
+  clockInLocationAccuracy Float?
+  clockInLocationAt       DateTime?
+  clockInLocationStatus   String?
+  clockOutLatitude        Float?
+  clockOutLongitude       Float?
+  clockOutLocationAccuracy Float?
+  clockOutLocationAt      DateTime?
+  clockOutLocationStatus  String?
+  employeeId             String
+  organizationId         String
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
   employee       Employee     @relation(fields: [employeeId], references: [id])
   organization   Organization @relation(fields: [organizationId], references: [id])
 

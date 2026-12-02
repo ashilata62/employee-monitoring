@@ -172,9 +172,6 @@ export function ActivitiesTimeline() {
         await clockOut();
       } else {
         await clockIn();
-        if (!useAuthStore.getState().isTrackerActive) {
-          window.dispatchEvent(new Event('start-web-tracker'));
-        }
       }
       fetchTimeline();
     } catch (err) {

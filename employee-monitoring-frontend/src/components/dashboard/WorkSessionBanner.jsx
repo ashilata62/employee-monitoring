@@ -19,14 +19,6 @@ export function WorkSessionBanner() {
         setIsLoading(true);
         try {
             await clockIn();
-            // Automatically start screen tracking upon clock in only if not already active
-            const isAlreadyTracking = isTrackerActive || (user?.agentStatus === 'active');
-            if (!isAlreadyTracking) {
-                window.dispatchEvent(new Event('start-web-tracker'));
-                toast.success('Clocked in successfully. Screen tracking started.');
-            } else {
-                toast.success('Clocked in successfully. Active tracking linked.');
-            }
         } catch (err) {
             console.error('Clock in failed', err);
         } finally {
@@ -103,14 +95,14 @@ export function WorkSessionBanner() {
             </div>
 
             {/* ── Row 2: Action Buttons ───────────────────────────────────────── */}
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3">
 
                 {/* Clock In / Out */}
                 {!isClockedIn ? (
                     <button
                         onClick={handleClockIn}
                         disabled={isLoading}
-                        className="flex-1 xs:flex-none justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#30382B] hover:bg-[#3C4536] disabled:opacity-50 text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
+                        className="w-full sm:w-auto justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#30382B] hover:bg-[#3C4536] disabled:opacity-50 text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
                     >
                         <LogIn size={15} className="text-[#D3B98D]" />
                         Clock In
@@ -119,7 +111,7 @@ export function WorkSessionBanner() {
                     <button
                         onClick={handleClockOut}
                         disabled={isLoading}
-                        className="flex-1 xs:flex-none justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#A84B4B] hover:bg-[#8E3B3B] disabled:opacity-50 text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
+                        className="w-full sm:w-auto justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#A84B4B] hover:bg-[#8E3B3B] disabled:opacity-50 text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
                     >
                         <LogOut size={15} />
                         Clock Out
@@ -140,7 +132,7 @@ export function WorkSessionBanner() {
                             }
                         }}
                         disabled={isLoading}
-                        className={`flex-1 xs:flex-none justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 ${
+                        className={`w-full sm:w-auto justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 ${
                             isOnBreak
                                 ? 'bg-[#5E7D64] hover:bg-[#4A6B53]'
                                 : 'bg-[#B9955B] hover:bg-[#A17D45]'
@@ -155,7 +147,7 @@ export function WorkSessionBanner() {
                 {!isAgentActive ? (
                     <button
                         onClick={handleStartTracker}
-                        className="flex-1 xs:flex-none justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#5E7D64] hover:bg-[#4A6B53] text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
+                        className="w-full sm:w-auto justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#5E7D64] hover:bg-[#4A6B53] text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
                     >
                         <MonitorCheck size={15} />
                         Start Tracker
@@ -164,7 +156,7 @@ export function WorkSessionBanner() {
                 ) : (
                     <button
                         onClick={handleStopTracker}
-                        className="flex-1 xs:flex-none justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#A84B4B] hover:bg-[#8E3B3B] text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
+                        className="w-full sm:w-auto justify-center flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#A84B4B] hover:bg-[#8E3B3B] text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
                     >
                         <MonitorOff size={15} />
                         Stop Tracker

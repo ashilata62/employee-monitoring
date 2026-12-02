@@ -254,19 +254,19 @@ export function PeriodComparisonBar({
             </div>
 
             {/* Period Selectors & Filters Row */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
                     {/* 1. Reference Period Selector */}
-                    <div className="relative" ref={refRef}>
+                    <div className="relative min-w-0 max-w-full" ref={refRef}>
                         <p className="text-[10px] font-bold text-[#777367] dark:text-[#B8B3A7] uppercase tracking-[0.14em] mb-1">
                             Reference Period
                         </p>
                         <button
                             onClick={() => setShowRefDropdown(!showRefDropdown)}
-                            className="flex items-center gap-2.5 px-4 py-2 bg-[#EEE8DD] dark:bg-[#252B20] rounded-xl border border-[#D6CDBC] dark:border-[#384232] text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9] hover:border-[#B9955B] transition-all shadow-warm-xs cursor-pointer"
+                            className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-[#EEE8DD] dark:bg-[#252B20] rounded-xl border border-[#D6CDBC] dark:border-[#384232] text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9] hover:border-[#B9955B] transition-all shadow-warm-xs cursor-pointer max-w-full"
                         >
-                            <Calendar size={13} className="text-[#B9955B]" />
-                            <span>{refStartStr} → {refEndStr}</span>
+                            <Calendar size={13} className="text-[#B9955B] shrink-0" />
+                            <span className="truncate">{refStartStr} → {refEndStr}</span>
                         </button>
 
                         {showRefDropdown && (
