@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
     LayoutDashboard,
@@ -23,6 +23,8 @@ import {
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { useAuthStore } from '../store/authStore';
+import { useOrganizationStore } from '../store/organizationStore';
+import { BASE_URL } from '../config/api';
 
 const cn = (...inputs) => twMerge(clsx(inputs));
 
@@ -55,6 +57,20 @@ const reportSubItems = [
 export function Sidebar({ collapsed, setCollapsed, onMobileClose }) {
     const [reportsOpen, setReportsOpen] = React.useState(false);
     const { hasAccess, role } = useAuthStore();
+    const { organization, fetchOrganization } = useOrganizationStore();
+
+    useEffect(() => {
+        if (!organization) {
+            fetchOrganization();
+        }
+    }, [organization, fetchOrganization]);
+
+    const companyName = organization?.legalName || 'Employee';
+    const companyLogo = organization?.logoUrl
+        ? (organization.logoUrl.startsWith('http') || organization.logoUrl.startsWith('data:')
+            ? organization.logoUrl
+            : `${BASE_URL}${organization.logoUrl.startsWith('/') ? '' : '/'}${organization.logoUrl}`)
+        : '';
 
     const rolePath = role ? `/${role.toLowerCase()}` : '';
 
@@ -88,23 +104,31 @@ export function Sidebar({ collapsed, setCollapsed, onMobileClose }) {
             {/* Header Brand Section */}
             <div className="flex items-center justify-between px-5 pt-6 pb-5 border-b border-[#3C4536]/80 min-h-[76px]">
                 {!collapsed ? (
-                    <div className="flex items-center gap-3 animate-in fade-in duration-300">
-                        <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-[#B9955B] to-[#8C6D38] flex items-center justify-center text-white shadow-md shadow-black/20 shrink-0">
-                            <Sparkles size={18} className="text-[#FDFBF7]" />
+                    <div className="flex items-center gap-3 animate-in fade-in duration-300 min-w-0">
+                        <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-[#B9955B] to-[#8C6D38] flex items-center justify-center text-white shadow-md shadow-black/20 shrink-0 overflow-hidden">
+                            {companyLogo ? (
+                                <img src={companyLogo} alt={companyName} className="h-full w-full object-cover bg-white" />
+                            ) : (
+                                <Sparkles size={18} className="text-[#FDFBF7]" />
+                            )}
                         </div>
-                        <div className="flex flex-col">
-                            <span className="font-serif text-[18px] font-semibold text-[#FBF9F5] tracking-tight leading-tight">
-                                Employee
+                        <div className="flex flex-col min-w-0">
+                            <span className="font-serif text-[17px] font-semibold text-[#FBF9F5] tracking-tight leading-tight truncate">
+                                {companyName}
                             </span>
-                            <span className="text-[9px] font-bold tracking-[0.22em] text-[#D3B98D] uppercase leading-tight mt-0.5">
+                            <span className="text-[9px] font-bold tracking-[0.22em] text-[#D3B98D] uppercase leading-tight mt-0.5 truncate">
                                 Monitoring Center
                             </span>
                         </div>
                     </div>
                 ) : (
                     <div className="mx-auto flex items-center justify-center">
-                        <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#B9955B] to-[#8C6D38] flex items-center justify-center text-white shadow-md shadow-black/20">
-                            <span className="font-serif text-lg font-bold text-[#FDFBF7]">P</span>
+                        <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#B9955B] to-[#8C6D38] flex items-center justify-center text-white shadow-md shadow-black/20 overflow-hidden">
+                            {companyLogo ? (
+                                <img src={companyLogo} alt={companyName} className="h-full w-full object-cover bg-white" />
+                            ) : (
+                                <span className="font-serif text-lg font-bold text-[#FDFBF7]">{companyName.charAt(0).toUpperCase()}</span>
+                            )}
                         </div>
                     </div>
                 )}

@@ -1,15 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
-import { ChevronLeft, Building2, X, AlertTriangle } from 'lucide-react';
+import { ChevronLeft, Building2, X, AlertTriangle, Upload, MapPin, Plus, Trash2, Edit3, Compass } from 'lucide-react';
 import {
     useOrganizationStore,
     INDUSTRY_OPTIONS,
+    COMPANY_FUNCTION_OPTIONS,
     ORG_SIZE_OPTIONS,
     TIMEZONE_OPTIONS,
 } from '../../store/organizationStore';
 import { InfoBanner } from '../../components/ui/InfoBanner';
 import { cn } from '../../utils/cn';
+import { BASE_URL } from '../../config/api';
+import { toast } from '../../utils/toastManager';
+
+const resolveLogoSrc = (url) => {
+    if (!url) return '';
+    if (url.startsWith('http') || url.startsWith('data:')) return url;
+    return `${BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+};
 
 
 // ── Timezone Change Confirm Modal ───────────────────────────────────────────
@@ -105,10 +114,37 @@ export function Organization() {
             navigate(`${rolePath}/settings`);
         }
     };
-    const { organization, originalOrganization, updateField, saveOrganization, fetchOrganization, resetChanges, hasChanges, isLoading } = useOrganizationStore();
+    const {
+        organization,
+        originalOrganization,
+        offices,
+        updateField,
+        saveOrganization,
+        fetchOrganization,
+        uploadLogo,
+        deleteLogo,
+        createOffice,
+        updateOffice,
+        deleteOffice,
+        resetChanges,
+        hasChanges,
+        isLoading,
+        isUploadingLogo,
+    } = useOrganizationStore();
 
+    const isAdmin = role?.toUpperCase() === 'ADMIN';
+    const fileInputRef = useRef(null);
     const [errors, setErrors] = useState({});
     const [tzConfirm, setTzConfirm] = useState({ open: false, pendingTz: '' });
+
+    // Office Premises state
+    const emptyOfficeForm = { name: '', type: 'Office', address: '', latitude: '', longitude: '', radius: '100' };
+    const [officeForm, setOfficeForm] = useState(emptyOfficeForm);
+    const [editingOfficeId, setEditingOfficeId] = useState(null);
+    const [showOfficeForm, setShowOfficeForm] = useState(false);
+    const [officeErrors, setOfficeErrors] = useState({});
+    const [officeSaving, setOfficeSaving] = useState(false);
+    const [locatingGps, setLocatingGps] = useState(false);
 
     useEffect(() => {
         fetchOrganization();
@@ -129,10 +165,127 @@ export function Organization() {
 
     const validate = () => {
         const errs = {};
-        if (!organization.legalName.trim()) errs.legalName = 'Legal Name is required.';
-        else if (organization.legalName.trim().length < 3) errs.legalName = 'Legal Name must be at least 3 characters.';
+        if (!organization.legalName?.trim()) errs.legalName = 'Company Name is required.';
+        else if (organization.legalName.trim().length < 2) errs.legalName = 'Company Name must be at least 2 characters.';
+        if (organization.companyEmail?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(organization.companyEmail.trim())) {
+            errs.companyEmail = 'Please enter a valid company email address.';
+        }
         if (!organization.timeZone) errs.timeZone = 'Time Zone is required.';
         return errs;
+    };
+
+    const handleLogoSelect = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+        if (!allowed.includes(file.type)) {
+            toast.error('Invalid file type. Please upload a PNG, JPG, or WEBP image.');
+            e.target.value = '';
+            return;
+        }
+        if (file.size > 2 * 1024 * 1024) {
+            toast.error('Logo size must be 2MB or less.');
+            e.target.value = '';
+            return;
+        }
+        try {
+            await uploadLogo(file);
+        } catch {
+            // handled by store/apiClient
+        } finally {
+            e.target.value = '';
+        }
+    };
+
+    const handleUseCurrentGps = () => {
+        if (!navigator.geolocation) {
+            toast.error('Geolocation is not supported by your browser.');
+            return;
+        }
+        setLocatingGps(true);
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                setOfficeForm((prev) => ({
+                    ...prev,
+                    latitude: Number(pos.coords.latitude).toFixed(6),
+                    longitude: Number(pos.coords.longitude).toFixed(6),
+                }));
+                setOfficeErrors((prev) => ({ ...prev, latitude: undefined, longitude: undefined }));
+                setLocatingGps(false);
+                toast.success('Current GPS coordinates populated.');
+            },
+            (err) => {
+                setLocatingGps(false);
+                toast.error(err?.message || 'Unable to fetch current GPS location.');
+            },
+            { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+        );
+    };
+
+    const validateOffice = () => {
+        const errs = {};
+        if (!officeForm.name.trim() || officeForm.name.trim().length < 2) {
+            errs.name = 'Office/Branch name must be at least 2 characters.';
+        }
+        const lat = Number(officeForm.latitude);
+        const lng = Number(officeForm.longitude);
+        const rad = Number(officeForm.radius);
+        if (officeForm.latitude === '' || Number.isNaN(lat) || lat < -90 || lat > 90) {
+            errs.latitude = 'Latitude must be between -90 and 90.';
+        }
+        if (officeForm.longitude === '' || Number.isNaN(lng) || lng < -180 || lng > 180) {
+            errs.longitude = 'Longitude must be between -180 and 180.';
+        }
+        if (officeForm.radius === '' || Number.isNaN(rad) || rad < 10 || rad > 50000) {
+            errs.radius = 'Radius must be between 10 and 50,000 meters.';
+        }
+        return errs;
+    };
+
+    const handleSaveOffice = async () => {
+        const errs = validateOffice();
+        if (Object.keys(errs).length) {
+            setOfficeErrors(errs);
+            return;
+        }
+        setOfficeSaving(true);
+        try {
+            const payload = {
+                name: officeForm.name.trim(),
+                type: officeForm.type,
+                address: officeForm.address.trim() || null,
+                latitude: Number(officeForm.latitude),
+                longitude: Number(officeForm.longitude),
+                radius: Number(officeForm.radius),
+            };
+            if (editingOfficeId) {
+                await updateOffice(editingOfficeId, payload);
+            } else {
+                await createOffice(payload);
+            }
+            setOfficeForm(emptyOfficeForm);
+            setEditingOfficeId(null);
+            setShowOfficeForm(false);
+            setOfficeErrors({});
+        } catch {
+            // handled by apiClient
+        } finally {
+            setOfficeSaving(false);
+        }
+    };
+
+    const handleEditOffice = (office) => {
+        setEditingOfficeId(office.id);
+        setOfficeForm({
+            name: office.name || '',
+            type: office.type === 'Branch' ? 'Branch' : 'Office',
+            address: office.address || '',
+            latitude: String(office.latitude ?? ''),
+            longitude: String(office.longitude ?? ''),
+            radius: String(office.radius ?? 100),
+        });
+        setOfficeErrors({});
+        setShowOfficeForm(true);
     };
 
     const handleTzChange = (newTz) => {
@@ -199,12 +352,67 @@ export function Organization() {
 
             {/* Form */}
             <div className="space-y-7">
-                {/* Legal Name */}
+                {/* Company Logo */}
+                <div className="space-y-3 p-5 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                    <FieldLabel optional>Company Logo</FieldLabel>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                        <div className="h-16 w-16 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0">
+                            {organization.logoUrl ? (
+                                <img
+                                    src={resolveLogoSrc(organization.logoUrl)}
+                                    alt={organization.legalName || 'Company Logo'}
+                                    className="h-full w-full object-contain p-1"
+                                />
+                            ) : (
+                                <Building2 size={26} className="text-slate-400" />
+                            )}
+                        </div>
+                        <div className="flex-1 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <input
+                                    ref={fileInputRef}
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    onChange={handleLogoSelect}
+                                    className="hidden"
+                                />
+                                {isAdmin && (
+                                    <button
+                                        type="button"
+                                        disabled={isUploadingLogo}
+                                        onClick={() => fileInputRef.current?.click()}
+                                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#30382B] hover:bg-[#3C4536] dark:bg-[#B9955B] text-white text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
+                                    >
+                                        <Upload size={14} />
+                                        {isUploadingLogo ? 'Uploading...' : organization.logoUrl ? 'Replace Logo' : 'Upload Logo'}
+                                    </button>
+                                )}
+                                {isAdmin && organization.logoUrl && (
+                                    <button
+                                        type="button"
+                                        disabled={isUploadingLogo}
+                                        onClick={() => deleteLogo()}
+                                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
+                                    >
+                                        <Trash2 size={14} />
+                                        Delete Logo
+                                    </button>
+                                )}
+                            </div>
+                            <p className="text-[11px] text-slate-400">
+                                PNG, JPG, or WEBP up to 2MB. Displayed across workspace navigation.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Legal / Company Name */}
                 <div className="space-y-2">
-                    <FieldLabel>Legal Name</FieldLabel>
+                    <FieldLabel>Company Name</FieldLabel>
                     <input
                         type="text"
-                        placeholder="Enter your company's legal name"
+                        disabled={!isAdmin}
+                        placeholder="Enter your company's name"
                         value={organization.legalName}
                         onChange={(e) => {
                             updateField('legalName', e.target.value);
@@ -220,6 +428,41 @@ export function Organization() {
                     {errors.legalName && (
                         <p className="text-xs font-bold text-rose-500">{errors.legalName}</p>
                     )}
+                </div>
+
+                {/* Company Email */}
+                <div className="space-y-2">
+                    <FieldLabel optional>Company Email</FieldLabel>
+                    <input
+                        type="email"
+                        disabled={!isAdmin}
+                        placeholder="contact@company.com"
+                        value={organization.companyEmail || ''}
+                        onChange={(e) => {
+                            updateField('companyEmail', e.target.value);
+                            setErrors((er) => ({ ...er, companyEmail: undefined }));
+                        }}
+                        className={cn(
+                            'w-full h-12 px-4 rounded-xl border-2 bg-white dark:bg-slate-900 text-sm font-medium text-slate-900 dark:text-white outline-none transition-all',
+                            errors.companyEmail
+                                ? 'border-rose-400 focus:border-rose-500'
+                                : 'border-slate-200 dark:border-slate-800 focus:border-primary-500'
+                        )}
+                    />
+                    {errors.companyEmail && (
+                        <p className="text-xs font-bold text-rose-500">{errors.companyEmail}</p>
+                    )}
+                </div>
+
+                {/* Company Function */}
+                <div className="space-y-2">
+                    <FieldLabel optional>Company Function</FieldLabel>
+                    <StyledSelect
+                        value={organization.companyFunction || ''}
+                        onChange={(v) => updateField('companyFunction', v)}
+                        options={COMPANY_FUNCTION_OPTIONS}
+                        placeholder="Select company business function"
+                    />
                 </div>
 
                 {/* Workspace */}
@@ -354,6 +597,249 @@ export function Organization() {
                         >
                             Discard
                         </button>
+                    )}
+                </div>
+            </div>
+
+            {/* Office & Branch Premises (GPS Locations) */}
+            <div className="mt-12 pt-8 border-t border-slate-200 dark:border-slate-800 space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                            <MapPin size={18} className="text-[#B9955B]" />
+                            Office & Branch Premises (GPS)
+                        </h2>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            Configure office coordinates and geofence radius. Assigned Office/Branch employees are compared against these coordinates on Clock In.
+                        </p>
+                    </div>
+                    {isAdmin && !showOfficeForm && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setEditingOfficeId(null);
+                                setOfficeForm(emptyOfficeForm);
+                                setOfficeErrors({});
+                                setShowOfficeForm(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#30382B] hover:bg-[#3C4536] dark:bg-[#B9955B] text-white text-xs font-bold transition-all cursor-pointer"
+                        >
+                            <Plus size={14} />
+                            Add Office / Branch
+                        </button>
+                    )}
+                </div>
+
+                {/* Add / Edit Office Form */}
+                {showOfficeForm && isAdmin && (
+                    <div className="p-5 rounded-2xl border-2 border-[#B9955B]/40 bg-white dark:bg-slate-900 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                                {editingOfficeId ? 'Edit Office / Branch' : 'Add New Office / Branch'}
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowOfficeForm(false);
+                                    setEditingOfficeId(null);
+                                    setOfficeErrors({});
+                                }}
+                                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Office / Branch Name</label>
+                                <input
+                                    type="text"
+                                    placeholder="e.g. HQ Indore"
+                                    value={officeForm.name}
+                                    onChange={(e) => {
+                                        setOfficeForm({ ...officeForm, name: e.target.value });
+                                        setOfficeErrors({ ...officeErrors, name: undefined });
+                                    }}
+                                    className="w-full h-11 px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm outline-none focus:border-[#B9955B]"
+                                />
+                                {officeErrors.name && <p className="text-xs font-bold text-rose-500">{officeErrors.name}</p>}
+                            </div>
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Premises Type</label>
+                                <select
+                                    value={officeForm.type}
+                                    onChange={(e) => setOfficeForm({ ...officeForm, type: e.target.value })}
+                                    className="w-full h-11 px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm outline-none focus:border-[#B9955B]"
+                                >
+                                    <option value="Office">Office</option>
+                                    <option value="Branch">Branch</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Address (Optional)</label>
+                            <input
+                                type="text"
+                                placeholder="Street, City, State"
+                                value={officeForm.address}
+                                onChange={(e) => setOfficeForm({ ...officeForm, address: e.target.value })}
+                                className="w-full h-11 px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm outline-none focus:border-[#B9955B]"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Latitude (-90 to 90)</label>
+                                <input
+                                    type="number"
+                                    step="any"
+                                    placeholder="22.719568"
+                                    value={officeForm.latitude}
+                                    onChange={(e) => {
+                                        setOfficeForm({ ...officeForm, latitude: e.target.value });
+                                        setOfficeErrors({ ...officeErrors, latitude: undefined });
+                                    }}
+                                    className="w-full h-11 px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm outline-none focus:border-[#B9955B]"
+                                />
+                                {officeErrors.latitude && <p className="text-xs font-bold text-rose-500">{officeErrors.latitude}</p>}
+                            </div>
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Longitude (-180 to 180)</label>
+                                <input
+                                    type="number"
+                                    step="any"
+                                    placeholder="75.857727"
+                                    value={officeForm.longitude}
+                                    onChange={(e) => {
+                                        setOfficeForm({ ...officeForm, longitude: e.target.value });
+                                        setOfficeErrors({ ...officeErrors, longitude: undefined });
+                                    }}
+                                    className="w-full h-11 px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm outline-none focus:border-[#B9955B]"
+                                />
+                                {officeErrors.longitude && <p className="text-xs font-bold text-rose-500">{officeErrors.longitude}</p>}
+                            </div>
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Geofence Radius (m)</label>
+                                <input
+                                    type="number"
+                                    min="10"
+                                    max="50000"
+                                    value={officeForm.radius}
+                                    onChange={(e) => {
+                                        setOfficeForm({ ...officeForm, radius: e.target.value });
+                                        setOfficeErrors({ ...officeErrors, radius: undefined });
+                                    }}
+                                    className="w-full h-11 px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm outline-none focus:border-[#B9955B]"
+                                />
+                                {officeErrors.radius && <p className="text-xs font-bold text-rose-500">{officeErrors.radius}</p>}
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <button
+                                type="button"
+                                onClick={handleUseCurrentGps}
+                                disabled={locatingGps}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                                <Compass size={14} className="text-[#5E7D64]" />
+                                {locatingGps ? 'Fetching GPS...' : 'Use Current GPS Location'}
+                            </button>
+
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowOfficeForm(false);
+                                        setEditingOfficeId(null);
+                                        setOfficeErrors({});
+                                    }}
+                                    className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-500"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={officeSaving}
+                                    onClick={handleSaveOffice}
+                                    className="px-5 py-2 rounded-xl bg-[#30382B] hover:bg-[#3C4536] dark:bg-[#B9955B] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                                >
+                                    {officeSaving ? 'Saving...' : editingOfficeId ? 'Update Office' : 'Save Office'}
+                                </button>
+                            </div>
+                        </div>
+
+                        {officeForm.latitude !== '' &&
+                            officeForm.longitude !== '' &&
+                            !Number.isNaN(Number(officeForm.latitude)) &&
+                            !Number.isNaN(Number(officeForm.longitude)) &&
+                            Math.abs(Number(officeForm.latitude)) <= 90 &&
+                            Math.abs(Number(officeForm.longitude)) <= 180 && (
+                                <iframe
+                                    title="Office Location Preview"
+                                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${Number(officeForm.longitude) - 0.005}%2C${Number(officeForm.latitude) - 0.005}%2C${Number(officeForm.longitude) + 0.005}%2C${Number(officeForm.latitude) + 0.005}&layer=mapnik&marker=${Number(officeForm.latitude)}%2C${Number(officeForm.longitude)}`}
+                                    className="w-full h-44 rounded-xl border border-slate-200 dark:border-slate-700"
+                                    loading="lazy"
+                                />
+                            )}
+                    </div>
+                )}
+
+                {/* Saved Offices List */}
+                <div className="space-y-3">
+                    {(!offices || offices.length === 0) ? (
+                        <div className="p-6 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
+                            No office or branch premises configured yet.
+                        </div>
+                    ) : (
+                        offices.map((office) => (
+                            <div
+                                key={office.id}
+                                className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                            >
+                                <div className="space-y-1">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-sm font-black text-slate-900 dark:text-white">{office.name}</span>
+                                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#EEE8DD] dark:bg-slate-800 text-[#777367] dark:text-slate-300">
+                                            {office.type || 'Office'}
+                                        </span>
+                                        {office._count?.employees !== undefined && (
+                                            <span className="text-[10px] font-semibold text-slate-400">
+                                                {office._count.employees} assigned
+                                            </span>
+                                        )}
+                                    </div>
+                                    {office.address && (
+                                        <p className="text-xs text-slate-500 dark:text-slate-400">{office.address}</p>
+                                    )}
+                                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                                        {Number(office.latitude).toFixed(6)}, {Number(office.longitude).toFixed(6)} • Radius: {Math.round(office.radius || 100)}m
+                                    </p>
+                                </div>
+                                {isAdmin && (
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleEditOffice(office)}
+                                            className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                                            title="Edit Office"
+                                        >
+                                            <Edit3 size={14} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => deleteOffice(office.id)}
+                                            className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                                            title="Delete Office"
+                                        >
+                                            <Trash2 size={14} />
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        ))
                     )}
                 </div>
             </div>

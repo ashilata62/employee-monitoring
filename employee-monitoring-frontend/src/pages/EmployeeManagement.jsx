@@ -225,12 +225,15 @@ const PrivacyControlsPanel = ({ isExpanded, toggleExpand }) => {
 const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
     const toast = useToast();
     const { teams } = useTeamStore();
+    const { offices, fetchOffices } = useOrganizationStore();
     const [showPassword, setShowPassword] = useState(false);
     const [formData, setFormData] = useState({
         fullName: '',
         email: '',
         role: 'EMPLOYEE',
         teamId: '',
+        workMode: 'Remote',
+        workZoneId: '',
         location: '',
         hourlyRate: 0,
         status: '',
@@ -238,10 +241,16 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
     });
 
     useEffect(() => {
+        if (isOpen) {
+            fetchOffices();
+        }
+    }, [isOpen, fetchOffices]);
+
+    useEffect(() => {
         if (employee) {
             let initialLocation = employee.rawLocation || employee.workMode || 'Remote';
             if (!employee.rawLocation && employee.location) {
-                const match = employee.location.match(/^(.*?)\s*\((Remote|Office|Hybrid)\)$/i);
+                const match = employee.location.match(/^(.*?)\s*\((Remote|Office|Hybrid|Branch)\)$/i);
                 if (match) {
                     const prefix = match[1].trim();
                     initialLocation = (!prefix || prefix === '—' || prefix.toLowerCase() === 'unknown') ? match[2] : prefix;
@@ -252,12 +261,17 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
             const rawStatus = (employee.accountStatus || employee.status || 'ACTIVE').toUpperCase();
             const allowedStatuses = ['INVITED', 'ACTIVE', 'OFFLINE', 'IDLE', 'DEACTIVATED'];
             const normalizedStatus = allowedStatuses.includes(rawStatus) ? rawStatus : 'ACTIVE';
+            const resolvedWorkMode = employee.workMode === 'Office' || employee.workMode === 'Branch'
+                ? employee.workMode
+                : (employee.workZoneId ? 'Office' : 'Remote');
 
             setFormData({
                 fullName: employee.name || employee.fullName || '',
                 email: employee.email || '',
                 role: (employee.role || 'EMPLOYEE').toUpperCase(),
                 teamId: employee.teamId || '',
+                workMode: resolvedWorkMode,
+                workZoneId: employee.workZoneId || '',
                 location: initialLocation,
                 hourlyRate: employee.hourlyRate || 0,
                 status: normalizedStatus,
@@ -286,17 +300,14 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
             submitData.teamId = null;
         }
 
-        // Clean location if it contains display format like "— (Office)" or "Unknown (Office)"
-        if (submitData.location) {
-            const loc = submitData.location.trim();
-            const match = loc.match(/^(.*?)\s*\((Remote|Office|Hybrid)\)$/i);
-            if (match) {
-                const prefix = match[1].trim();
-                submitData.location = (!prefix || prefix === '—' || prefix.toLowerCase() === 'unknown') ? match[2] : prefix;
-                submitData.workMode = match[2];
-            } else if (loc.startsWith('— (')) {
-                submitData.location = loc.replace('— (', '').replace(')', '').trim();
-            }
+        // Work location assignment
+        if (submitData.workMode === 'Remote') {
+            submitData.workZoneId = null;
+            submitData.location = 'Remote';
+        } else {
+            submitData.workZoneId = submitData.workZoneId || null;
+            const matchedOffice = (offices || []).find((o) => o.id === submitData.workZoneId);
+            submitData.location = matchedOffice ? matchedOffice.name : submitData.workMode;
         }
 
         // Remove empty password so it doesn't fail backend min(6) validation
@@ -392,15 +403,44 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
                         />
                     </div>
                     <div className="space-y-1.5">
-                        <label className="text-[10px] font-bold text-[#777367] dark:text-[#B8B3A7] uppercase tracking-wider px-1">Location</label>
-                        <input
-                            type="text"
-                            value={formData.location}
-                            onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                            className="w-full h-11 px-4 rounded-xl border border-[#E5DED2] dark:border-[#384232] bg-[#F5F1E9] dark:bg-[#1E2419] text-xs font-bold text-[#29291F] dark:text-[#F5F1E9] outline-none focus:border-[#B9955B] transition-all"
-                        />
+                        <label className="text-[10px] font-bold text-[#777367] dark:text-[#B8B3A7] uppercase tracking-wider px-1">Work Location</label>
+                        <select
+                            value={formData.workMode || 'Remote'}
+                            onChange={(e) => {
+                                const nextMode = e.target.value;
+                                setFormData({
+                                    ...formData,
+                                    workMode: nextMode,
+                                    workZoneId: nextMode === 'Remote' ? '' : (formData.workZoneId || offices?.[0]?.id || ''),
+                                });
+                            }}
+                            className="w-full h-11 px-4 rounded-xl border border-[#E5DED2] dark:border-[#384232] bg-[#F5F1E9] dark:bg-[#1E2419] text-xs font-bold text-[#29291F] dark:text-[#F5F1E9] outline-none focus:border-[#B9955B] transition-all cursor-pointer"
+                        >
+                            <option value="Remote">Remote</option>
+                            <option value="Office">Office</option>
+                            <option value="Branch">Branch</option>
+                        </select>
                     </div>
                 </div>
+                {(formData.workMode === 'Office' || formData.workMode === 'Branch') && (
+                    <div className="space-y-1.5">
+                        <label className="text-[10px] font-bold text-[#777367] dark:text-[#B8B3A7] uppercase tracking-wider px-1">
+                            Assigned Office / Branch
+                        </label>
+                        <select
+                            value={formData.workZoneId || ''}
+                            onChange={(e) => setFormData({ ...formData, workZoneId: e.target.value })}
+                            className="w-full h-11 px-4 rounded-xl border border-[#E5DED2] dark:border-[#384232] bg-[#F5F1E9] dark:bg-[#1E2419] text-xs font-bold text-[#29291F] dark:text-[#F5F1E9] outline-none focus:border-[#B9955B] transition-all cursor-pointer"
+                        >
+                            <option value="">Select Office / Branch</option>
+                            {(offices || []).map((o) => (
+                                <option key={o.id} value={o.id}>
+                                    {o.name} ({Number(o.latitude).toFixed(4)}, {Number(o.longitude).toFixed(4)} • {Math.round(o.radius || 100)}m)
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                )}
                 <div className="space-y-1.5">
                     <div className="flex items-center justify-between px-1">
                         <label className="text-[10px] font-bold text-[#777367] dark:text-[#B8B3A7] uppercase tracking-wider">

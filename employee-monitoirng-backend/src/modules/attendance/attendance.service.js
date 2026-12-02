@@ -1,5 +1,57 @@
 const prisma = require('../../config/db');
 const { getIO, updateSessionStatus } = require('../../socket/server');
+const { getDistance } = require('../../utils/geo');
+
+function getOrgCalendarDayBounds(now, timeZone) {
+    let offsetMinutes = -now.getTimezoneOffset();
+    let ymd = null;
+
+    if (timeZone && typeof timeZone === 'string') {
+        const utcMatch = timeZone.match(/UTC\s*([+-])\s*(\d{1,2})(?::(\d{2}))?/i);
+        if (utcMatch) {
+            const sign = utcMatch[1] === '-' ? -1 : 1;
+            const hrs = parseInt(utcMatch[2], 10);
+            const mins = parseInt(utcMatch[3] || '0', 10);
+            offsetMinutes = sign * (hrs * 60 + mins);
+        } else if (timeZone !== 'UTC') {
+            try {
+                const formatted = new Intl.DateTimeFormat('en-CA', {
+                    timeZone,
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                }).format(now);
+                if (/^\d{4}-\d{2}-\d{2}$/.test(formatted)) {
+                    ymd = formatted.split('-').map(Number);
+                    const utcMidnight = Date.UTC(ymd[0], ymd[1] - 1, ymd[2], 0, 0, 0, 0);
+                    const tzLocalAsUtc = Date.parse(
+                        new Date(now.toLocaleString('en-US', { timeZone })).toISOString()
+                    );
+                    if (!Number.isNaN(tzLocalAsUtc)) {
+                        offsetMinutes = Math.round((tzLocalAsUtc - now.getTime()) / 60000);
+                    }
+                    const dayStartUtc = new Date(utcMidnight - offsetMinutes * 60000);
+                    const dayEndUtc = new Date(dayStartUtc.getTime() + 86400000 - 1);
+                    const today = new Date(Date.UTC(ymd[0], ymd[1] - 1, ymd[2], 12, 0, 0, 0));
+                    return { today, dayStartUtc, dayEndUtc };
+                }
+            } catch {
+                // Fall back to server local offset
+            }
+        } else {
+            offsetMinutes = 0;
+        }
+    }
+
+    const shifted = new Date(now.getTime() + offsetMinutes * 60000);
+    const y = shifted.getUTCFullYear();
+    const m = shifted.getUTCMonth();
+    const d = shifted.getUTCDate();
+    const today = new Date(Date.UTC(y, m, d, 12, 0, 0, 0));
+    const dayStartUtc = new Date(Date.UTC(y, m, d, 0, 0, 0, 0) - offsetMinutes * 60000);
+    const dayEndUtc = new Date(dayStartUtc.getTime() + 86400000 - 1);
+    return { today, dayStartUtc, dayEndUtc };
+}
 
 function normalizeGpsPayload(gps = {}) {
     const lat = gps?.latitude;
@@ -49,8 +101,18 @@ function normalizeGpsPayload(gps = {}) {
 
 const attendanceService = {
     clockIn: async (employeeId, organizationId, gpsPayload = {}) => {
-        // Check if employee is deactivated
-        const employee = await prisma.employee.findUnique({ where: { id: employeeId }, select: { status: true } });
+        // Check if employee is deactivated & fetch workMode/workZone for office geofence comparison
+        const employee = await prisma.employee.findUnique({
+            where: { id: employeeId },
+            select: {
+                status: true,
+                workMode: true,
+                workZoneId: true,
+                workZone: {
+                    select: { id: true, name: true, type: true, latitude: true, longitude: true, radius: true }
+                }
+            }
+        });
         if (!employee) throw new Error('Employee not found');
         if (employee.status === 'DEACTIVATED') {
             const err = new Error('Cannot clock in: Employee account is deactivated');
@@ -59,23 +121,32 @@ const attendanceService = {
             throw err;
         }
 
+        const org = await prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: { timeZone: true },
+        });
         const now = new Date();
-        // Set today to noon to prevent timezone shifts from changing the calendar date in MySQL
-        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0);
+        const { today, dayStartUtc, dayEndUtc } = getOrgCalendarDayBounds(now, org?.timeZone);
 
-        // Check if there is already an active (unclosed) session — keep it running instead of splitting
-        const active = await prisma.attendance.findFirst({
+        // Fast check: enforce strictly ONE Clock In per employee per local calendar date (plus any unclosed session)
+        const existingDaily = await prisma.attendance.findFirst({
             where: {
                 employeeId,
-                clockOut: null,
+                organizationId,
+                OR: [
+                    { clockOut: null },
+                    { date: today },
+                    { clockIn: { gte: dayStartUtc, lte: dayEndUtc } },
+                ],
             },
             orderBy: { clockIn: 'desc' }
         });
 
-        if (active) {
-            const err = new Error('Already clocked in');
+        if (existingDaily) {
+            const err = new Error('You have already clocked in today. Only one Clock In is allowed per day.');
+            err.code = 'ALREADY_CLOCKED_IN_TODAY';
             err.statusCode = 409;
-            err.data = active;
+            err.data = existingDaily;
             throw err;
         }
 
@@ -140,20 +211,71 @@ const attendanceService = {
 
         const gps = normalizeGpsPayload(gpsPayload);
 
-        const attendance = await prisma.attendance.create({
-            data: {
-                employeeId,
-                organizationId,
-                date: today,
-                clockIn: now,
-                status: 'PRESENT',
-                late,
-                clockInLatitude: gps.latitude,
-                clockInLongitude: gps.longitude,
-                clockInLocationAccuracy: gps.accuracy,
-                clockInLocationAt: gps.locationAt,
-                clockInLocationStatus: gps.locationStatus,
+        let clockInGeofenceStatus = 'REMOTE';
+        let clockInDistanceMeters = null;
+        const isOfficeAssigned = employee.workMode === 'Office' || employee.workMode === 'Branch';
+        if (isOfficeAssigned) {
+            if (employee.workZone && employee.workZone.latitude != null && employee.workZone.longitude != null) {
+                if (gps.latitude != null && gps.longitude != null) {
+                    const dist = getDistance(
+                        gps.latitude,
+                        gps.longitude,
+                        employee.workZone.latitude,
+                        employee.workZone.longitude
+                    );
+                    clockInDistanceMeters = Math.round(dist * 10) / 10;
+                    const radius = employee.workZone.radius || 100;
+                    clockInGeofenceStatus = dist <= radius ? 'INSIDE_OFFICE' : 'OUTSIDE_OFFICE';
+                } else {
+                    clockInGeofenceStatus = 'LOCATION_UNAVAILABLE';
+                }
+            } else {
+                clockInGeofenceStatus = 'NO_OFFICE_ASSIGNED';
             }
+        }
+
+        // Serialize concurrent Clock In requests per employee inside a transaction to prevent race-condition duplicates
+        const attendance = await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM employees WHERE id = ${employeeId} FOR UPDATE`;
+
+            const existingInTx = await tx.attendance.findFirst({
+                where: {
+                    employeeId,
+                    organizationId,
+                    OR: [
+                        { clockOut: null },
+                        { date: today },
+                        { clockIn: { gte: dayStartUtc, lte: dayEndUtc } },
+                    ],
+                },
+                orderBy: { clockIn: 'desc' },
+            });
+
+            if (existingInTx) {
+                const err = new Error('You have already clocked in today. Only one Clock In is allowed per day.');
+                err.code = 'ALREADY_CLOCKED_IN_TODAY';
+                err.statusCode = 409;
+                err.data = existingInTx;
+                throw err;
+            }
+
+            return await tx.attendance.create({
+                data: {
+                    employeeId,
+                    organizationId,
+                    date: today,
+                    clockIn: now,
+                    status: 'PRESENT',
+                    late,
+                    clockInLatitude: gps.latitude,
+                    clockInLongitude: gps.longitude,
+                    clockInLocationAccuracy: gps.accuracy,
+                    clockInLocationAt: gps.locationAt,
+                    clockInLocationStatus: gps.locationStatus,
+                    clockInGeofenceStatus,
+                    clockInDistanceMeters,
+                }
+            });
         });
 
         // Record persistent active work log in database
@@ -452,6 +574,8 @@ const attendanceService = {
                     clockInLocationAccuracy: row.clockInLocationAccuracy ?? null,
                     clockInLocationAt: row.clockInLocationAt ?? null,
                     clockInLocationStatus: row.clockInLocationStatus ?? null,
+                    clockInGeofenceStatus: row.clockInGeofenceStatus ?? null,
+                    clockInDistanceMeters: row.clockInDistanceMeters ?? null,
                     clockOutLatitude: null,
                     clockOutLongitude: null,
                     clockOutLocationAccuracy: null,
@@ -471,6 +595,8 @@ const attendanceService = {
                 agg.clockInLocationAccuracy = row.clockInLocationAccuracy ?? null;
                 agg.clockInLocationAt = row.clockInLocationAt ?? null;
                 agg.clockInLocationStatus = row.clockInLocationStatus ?? null;
+                agg.clockInGeofenceStatus = row.clockInGeofenceStatus ?? null;
+                agg.clockInDistanceMeters = row.clockInDistanceMeters ?? null;
             } else if (!agg.clockInLocationStatus && row.clockInLocationStatus) {
                 // If earlier session predated GPS tracking (status === null), surface the day's captured GPS
                 agg.clockInLatitude = row.clockInLatitude ?? null;
@@ -478,6 +604,8 @@ const attendanceService = {
                 agg.clockInLocationAccuracy = row.clockInLocationAccuracy ?? null;
                 agg.clockInLocationAt = row.clockInLocationAt ?? null;
                 agg.clockInLocationStatus = row.clockInLocationStatus ?? null;
+                agg.clockInGeofenceStatus = row.clockInGeofenceStatus ?? null;
+                agg.clockInDistanceMeters = row.clockInDistanceMeters ?? null;
             }
 
             if (!row.clockOut) {
@@ -545,6 +673,20 @@ const attendanceService = {
         const start = new Date(`${startDate} ${startTime}`);
         const end = new Date(`${endDate} ${endTime}`);
         const duration = Math.floor((end - start) / 1000);
+
+        const overlappingManual = await prisma.manualTime.findFirst({
+            where: {
+                employeeId,
+                organizationId,
+                startTime: { lt: end },
+                endTime: { gt: start },
+            },
+        });
+        if (overlappingManual) {
+            const err = new Error('A manual time entry already exists for this employee and time range.');
+            err.statusCode = 409;
+            throw err;
+        }
 
         const manualTime = await prisma.manualTime.create({
             data: {

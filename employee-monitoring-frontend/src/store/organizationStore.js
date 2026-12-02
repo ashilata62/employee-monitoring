@@ -14,6 +14,19 @@ export const INDUSTRY_OPTIONS = [
     'Other',
 ];
 
+export const COMPANY_FUNCTION_OPTIONS = [
+    'Software & IT Services',
+    'Sales & Marketing',
+    'Customer Support & Operations',
+    'Finance & Accounting',
+    'Healthcare & Medical',
+    'Manufacturing & Logistics',
+    'Education & Training',
+    'Retail & E-Commerce',
+    'Consulting & Legal',
+    'Other',
+];
+
 export const ORG_SIZE_OPTIONS = [
     '1-10 employees',
     '11-50 employees',
@@ -44,12 +57,23 @@ export const TIMEZONE_OPTIONS = [
     'UTC+12:00 (NZST)',
 ];
 
+const formatOrg = (org) => ({
+    ...org,
+    companyEmail: org.companyEmail || '',
+    companyFunction: org.companyFunction || '',
+    logoUrl: org.logoUrl || '',
+    workDays: org.workDays ? org.workDays.split(',') : [],
+    workHours: { start: org.workStartTime, end: org.workEndTime },
+});
+
 export const useOrganizationStore = create(
     persist(
         (set, get) => ({
             organization: null,
             originalOrganization: null,
+            offices: [],
             isLoading: false,
+            isUploadingLogo: false,
             error: null,
 
             fetchOrganization: async () => {
@@ -57,15 +81,25 @@ export const useOrganizationStore = create(
                 try {
                     const response = await organizationService.getOrganization();
                     const org = response.data;
-                    // Convert workDays string to array for frontend
-                    const formattedOrg = {
-                        ...org,
-                        workDays: org.workDays ? org.workDays.split(',') : [],
-                        workHours: { start: org.workStartTime, end: org.workEndTime }
-                    };
-                    set({ organization: formattedOrg, originalOrganization: formattedOrg, isLoading: false });
+                    const formattedOrg = formatOrg(org);
+                    set({
+                        organization: formattedOrg,
+                        originalOrganization: formattedOrg,
+                        offices: org.workZones || [],
+                        isLoading: false,
+                    });
                 } catch (error) {
                     set({ error: error.message, isLoading: false });
+                }
+            },
+
+            fetchOffices: async () => {
+                try {
+                    const response = await organizationService.getOffices();
+                    set({ offices: response.data || [] });
+                    return response.data || [];
+                } catch (error) {
+                    return get().offices || [];
                 }
             },
 
@@ -74,6 +108,58 @@ export const useOrganizationStore = create(
                     organization: { ...state.organization, [field]: value },
                 })),
 
+            uploadLogo: async (file) => {
+                set({ isUploadingLogo: true, error: null });
+                try {
+                    const response = await organizationService.uploadLogo(file);
+                    const org = response.data?.organization;
+                    if (org) {
+                        const formattedOrg = formatOrg(org);
+                        set({
+                            organization: formattedOrg,
+                            originalOrganization: formattedOrg,
+                            offices: org.workZones || get().offices,
+                            isUploadingLogo: false,
+                        });
+                    } else {
+                        set({ isUploadingLogo: false });
+                    }
+                    toast.success('Company logo updated!');
+                    return response;
+                } catch (error) {
+                    set({ error: error.message, isUploadingLogo: false });
+                    throw error;
+                }
+            },
+
+            deleteLogo: async () => {
+                set({ isUploadingLogo: true, error: null });
+                try {
+                    const response = await organizationService.deleteLogo();
+                    const org = response.data?.organization;
+                    if (org) {
+                        const formattedOrg = formatOrg(org);
+                        set({
+                            organization: formattedOrg,
+                            originalOrganization: formattedOrg,
+                            offices: org.workZones || get().offices,
+                            isUploadingLogo: false,
+                        });
+                    } else {
+                        set((state) => ({
+                            organization: { ...state.organization, logoUrl: '' },
+                            originalOrganization: { ...state.originalOrganization, logoUrl: '' },
+                            isUploadingLogo: false,
+                        }));
+                    }
+                    toast.success('Company logo removed!');
+                    return response;
+                } catch (error) {
+                    set({ error: error.message, isUploadingLogo: false });
+                    throw error;
+                }
+            },
+
             saveOrganization: async () => {
                 const { organization } = get();
                 set({ isLoading: true, error: null });
@@ -81,21 +167,48 @@ export const useOrganizationStore = create(
                     const response = await organizationService.updateOrganization(organization.id, {
                         ...organization,
                         workStartTime: organization.workHours.start,
-                        workEndTime: organization.workHours.end
+                        workEndTime: organization.workHours.end,
                     });
                     const org = response.data;
-                    const formattedOrg = {
-                        ...org,
-                        workDays: org.workDays ? org.workDays.split(',') : [],
-                        workHours: { start: org.workStartTime, end: org.workEndTime }
-                    };
-                    set({ organization: formattedOrg, originalOrganization: formattedOrg, isLoading: false });
+                    const formattedOrg = formatOrg(org);
+                    set({
+                        organization: formattedOrg,
+                        originalOrganization: formattedOrg,
+                        offices: org.workZones || get().offices,
+                        isLoading: false,
+                    });
                     toast.success('Organization updated successfully!');
                     return response;
                 } catch (error) {
                     set({ error: error.message, isLoading: false });
                     throw error;
                 }
+            },
+
+            createOffice: async (data) => {
+                const response = await organizationService.createOffice(data);
+                const created = response.data;
+                set((state) => ({ offices: [...(state.offices || []), created] }));
+                toast.success('Office location added!');
+                return created;
+            },
+
+            updateOffice: async (officeId, data) => {
+                const response = await organizationService.updateOffice(officeId, data);
+                const updated = response.data;
+                set((state) => ({
+                    offices: (state.offices || []).map((o) => (o.id === officeId ? updated : o)),
+                }));
+                toast.success('Office location updated!');
+                return updated;
+            },
+
+            deleteOffice: async (officeId) => {
+                await organizationService.deleteOffice(officeId);
+                set((state) => ({
+                    offices: (state.offices || []).filter((o) => o.id !== officeId),
+                }));
+                toast.success('Office location removed!');
             },
 
             resetChanges: () =>
