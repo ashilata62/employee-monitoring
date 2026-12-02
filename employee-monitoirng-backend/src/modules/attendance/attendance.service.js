@@ -674,31 +674,45 @@ const attendanceService = {
         const end = new Date(`${endDate} ${endTime}`);
         const duration = Math.floor((end - start) / 1000);
 
-        const overlappingManual = await prisma.manualTime.findFirst({
-            where: {
-                employeeId,
-                organizationId,
-                startTime: { lt: end },
-                endTime: { gt: start },
-            },
+        const org = await prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: { timeZone: true },
         });
-        if (overlappingManual) {
-            const err = new Error('A manual time entry already exists for this employee and time range.');
-            err.statusCode = 409;
-            throw err;
-        }
+        const { dayStartUtc, dayEndUtc } = getOrgCalendarDayBounds(start, timezone || org?.timeZone);
 
-        const manualTime = await prisma.manualTime.create({
-            data: {
-                employeeId,
-                organizationId,
-                startTime: start,
-                endTime: end,
-                timezone,
-                type: type || 'Regular',
-                duration: duration > 0 ? duration : 0,
-                note: description,
+        const manualTime = await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM employees WHERE id = ${employeeId} FOR UPDATE`;
+
+            const existingManualForDate = await tx.manualTime.findFirst({
+                where: {
+                    employeeId,
+                    organizationId,
+                    OR: [
+                        { startTime: { gte: dayStartUtc, lte: dayEndUtc } },
+                        { startTime: { lt: end }, endTime: { gt: start } },
+                    ],
+                },
+            });
+
+            if (existingManualForDate) {
+                const err = new Error('A manual attendance entry already exists for this employee on this date. Only one entry per day is allowed.');
+                err.code = 'MANUAL_ATTENDANCE_EXISTS_TODAY';
+                err.statusCode = 409;
+                throw err;
             }
+
+            return await tx.manualTime.create({
+                data: {
+                    employeeId,
+                    organizationId,
+                    startTime: start,
+                    endTime: end,
+                    timezone,
+                    type: type || 'Regular',
+                    duration: duration > 0 ? duration : 0,
+                    note: description,
+                }
+            });
         });
 
         // Emit real-time event
