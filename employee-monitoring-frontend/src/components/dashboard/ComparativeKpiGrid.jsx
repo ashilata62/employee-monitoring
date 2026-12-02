@@ -47,11 +47,11 @@ const FormattedDisplayValue = ({ value }) => {
     if (matchHMS) {
         return (
             <div className="flex items-baseline font-mono font-bold tracking-tight text-[#29291F] dark:text-[#F5F1E9] tabular-nums leading-none flex-nowrap whitespace-nowrap">
-                <span className="text-base xs:text-lg sm:text-xl lg:text-2xl">{matchHMS[1]}</span>
+                <span className="text-xl sm:text-xl lg:text-2xl">{matchHMS[1]}</span>
                 <span className="text-[10px] sm:text-xs font-semibold text-[#B9955B] ml-0.5 mr-1">h</span>
-                <span className="text-base xs:text-lg sm:text-xl lg:text-2xl">{matchHMS[2]}</span>
+                <span className="text-xl sm:text-xl lg:text-2xl">{matchHMS[2]}</span>
                 <span className="text-[10px] sm:text-xs font-semibold text-[#B9955B] ml-0.5 mr-1">m</span>
-                <span className="text-base xs:text-lg sm:text-xl lg:text-2xl text-[#29291F] dark:text-[#F5F1E9]">{matchHMS[3]}</span>
+                <span className="text-xl sm:text-xl lg:text-2xl text-[#29291F] dark:text-[#F5F1E9]">{matchHMS[3]}</span>
                 <span className="text-[10px] sm:text-xs font-semibold text-[#B9955B] ml-0.5">s</span>
             </div>
         );

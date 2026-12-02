@@ -123,6 +123,14 @@ export const useAuthStore = create(
                             }).catch(() => {});
                         }
                         toast.success('Work session started');
+                        const locStatus = response.data.clockInLocationStatus;
+                        if (locStatus === 'PERMISSION_DENIED') {
+                            toast.warning('Location permission denied. Clock-in saved without GPS. Allow location in browser settings to record GPS.');
+                        } else if (locStatus === 'INSECURE_CONTEXT') {
+                            toast.warning('GPS requires HTTPS or localhost. Clock-in saved without GPS.');
+                        } else if (locStatus === 'TIMEOUT' || locStatus === 'LOCATION_UNAVAILABLE') {
+                            toast.warning('Location unavailable on this device. Clock-in saved without GPS.');
+                        }
                     }
                     return response;
                 } catch (error) {
@@ -190,6 +198,15 @@ export const useAuthStore = create(
                         toast.error(error.response?.data?.message || error.message || 'Failed to clock out. Please try again.');
                         throw error;
                     }
+                }
+
+                const outLocStatus = response?.data?.clockOutLocationStatus;
+                if (outLocStatus === 'PERMISSION_DENIED') {
+                    toast.warning('Location permission denied. Clock-out saved without GPS.');
+                } else if (outLocStatus === 'INSECURE_CONTEXT') {
+                    toast.warning('GPS requires HTTPS or localhost. Clock-out saved without GPS.');
+                } else if (outLocStatus === 'TIMEOUT' || outLocStatus === 'LOCATION_UNAVAILABLE') {
+                    toast.warning('Location unavailable on this device. Clock-out saved without GPS.');
                 }
 
                 // Reset local state only after backend confirms clock-out (or no active session exists)

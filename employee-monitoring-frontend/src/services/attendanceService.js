@@ -1,13 +1,16 @@
 import apiClient from './apiClient';
+import { captureCurrentPosition } from '../utils/gpsCapture';
 
 const attendanceService = {
-    clockIn: async () => {
-        const res = await apiClient.post('/attendance/clock-in');
+    clockIn: async (gpsPayload) => {
+        const payload = gpsPayload ?? (await captureCurrentPosition());
+        const res = await apiClient.post('/attendance/clock-in', payload);
         return res.data;
     },
 
-    clockOut: async () => {
-        const res = await apiClient.post('/attendance/clock-out');
+    clockOut: async (gpsPayload) => {
+        const payload = gpsPayload ?? (await captureCurrentPosition());
+        const res = await apiClient.post('/attendance/clock-out', payload);
         return res.data;
     },
 
