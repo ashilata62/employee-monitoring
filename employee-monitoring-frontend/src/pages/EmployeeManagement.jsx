@@ -239,9 +239,15 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
 
     useEffect(() => {
         if (employee) {
-            let initialLocation = employee.workMode || 'Remote';
-            if (employee.location && !employee.location.startsWith('—')) {
-                initialLocation = employee.location;
+            let initialLocation = employee.rawLocation || employee.workMode || 'Remote';
+            if (!employee.rawLocation && employee.location) {
+                const match = employee.location.match(/^(.*?)\s*\((Remote|Office|Hybrid)\)$/i);
+                if (match) {
+                    const prefix = match[1].trim();
+                    initialLocation = (!prefix || prefix === '—' || prefix.toLowerCase() === 'unknown') ? match[2] : prefix;
+                } else if (!employee.location.startsWith('—')) {
+                    initialLocation = employee.location;
+                }
             }
             const rawStatus = (employee.accountStatus || employee.status || 'ACTIVE').toUpperCase();
             const allowedStatuses = ['INVITED', 'ACTIVE', 'OFFLINE', 'IDLE', 'DEACTIVATED'];
@@ -280,10 +286,15 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
             submitData.teamId = null;
         }
 
-        // Clean location if it contains display format like "— (Office)"
+        // Clean location if it contains display format like "— (Office)" or "Unknown (Office)"
         if (submitData.location) {
             const loc = submitData.location.trim();
-            if (loc.startsWith('— (')) {
+            const match = loc.match(/^(.*?)\s*\((Remote|Office|Hybrid)\)$/i);
+            if (match) {
+                const prefix = match[1].trim();
+                submitData.location = (!prefix || prefix === '—' || prefix.toLowerCase() === 'unknown') ? match[2] : prefix;
+                submitData.workMode = match[2];
+            } else if (loc.startsWith('— (')) {
                 submitData.location = loc.replace('— (', '').replace(')', '').trim();
             }
         }
@@ -451,28 +462,60 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
 };
 
 const DeleteConfirmationModal = ({ isOpen, onClose, employee, onConfirm }) => {
+    const initials = (employee?.name || employee?.fullName || 'E')
+        .split(' ')
+        .map(n => n[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+
     return (
-        <Modal isOpen={isOpen} onClose={onClose} title="Delete Employee" subtitle="Security Confirmation" maxWidth="max-w-md">
-            <div className="space-y-6">
-                <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900/50 text-center">
-                    <p className="text-sm font-bold text-rose-700 dark:text-rose-400">
-                        Are you sure you want to <span className="uppercase underline">permanently delete</span> <span className="font-black underline">{employee?.name}</span>?
-                    </p>
-                    <p className="text-[11px] text-rose-500 dark:text-rose-400/80 mt-2">
-                        This action cannot be undone. All related data will be removed from the database.
-                    </p>
+        <Modal isOpen={isOpen} onClose={onClose} title="Delete Employee" subtitle="Permanent Account Removal" maxWidth="max-w-md">
+            <div className="space-y-5">
+                {employee && (
+                    <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#F5F1E9] dark:bg-[#1E2419] border border-[#E5DED2] dark:border-[#384232]">
+                        <div className="h-11 w-11 rounded-xl bg-[#EEE8DD] dark:bg-[#252B20] border border-[#D6CDBC] dark:border-[#384232] flex items-center justify-center font-serif font-bold text-sm text-[#30382B] dark:text-[#D3B98D] shrink-0 overflow-hidden">
+                            {employee.avatar && !employee.avatar.includes('ui-avatars.com') ? (
+                                <img src={employee.avatar} alt={employee.name} className="h-full w-full object-cover" />
+                            ) : (
+                                initials
+                            )}
+                        </div>
+                        <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#29291F] dark:text-[#F5F1E9] truncate">{employee.name || employee.fullName}</p>
+                            <p className="text-[11px] font-medium text-[#777367] dark:text-[#B8B3A7] truncate">{employee.email}</p>
+                        </div>
+                    </div>
+                )}
+
+                <div className="p-4 rounded-xl bg-[#B43C3C]/8 dark:bg-rose-950/25 border border-[#B43C3C]/20 dark:border-rose-900/40 flex items-start gap-3">
+                    <div className="h-8 w-8 rounded-lg bg-[#B43C3C]/12 dark:bg-rose-900/40 text-[#B43C3C] dark:text-rose-400 flex items-center justify-center shrink-0 mt-0.5">
+                        <Trash2 size={16} />
+                    </div>
+                    <div>
+                        <p className="text-xs font-bold text-[#29291F] dark:text-[#F5F1E9] leading-snug">
+                            Are you sure you want to permanently delete this employee?
+                        </p>
+                        <p className="text-[11px] font-medium text-[#777367] dark:text-[#B8B3A7] mt-1 leading-relaxed">
+                            This action cannot be undone. All attendance, activity logs, timesheets, and payroll records for this employee will be removed.
+                        </p>
+                    </div>
                 </div>
-                <div className="flex gap-3">
+
+                <div className="flex gap-3 pt-1">
                     <button
+                        type="button"
                         onClick={onClose}
                         className="flex-1 py-3 px-4 rounded-xl border border-[#D6CDBC] dark:border-[#384232] bg-[#EEE8DD] hover:bg-[#E5DED2] dark:bg-[#1E2419] dark:hover:bg-[#2E362A] text-xs font-bold text-[#777367] dark:text-[#B8B3A7] transition-all cursor-pointer"
                     >
                         Cancel
                     </button>
                     <button
+                        type="button"
                         onClick={() => { onConfirm(employee.id); onClose(); }}
-                        className="flex-1 py-3 px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-md transition-all cursor-pointer"
+                        className="flex-1 py-3 px-4 bg-[#B43C3C] hover:bg-[#9E3232] text-[#FDFBF7] rounded-xl text-xs font-bold uppercase tracking-wider shadow-warm-xs transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
                     >
+                        <Trash2 size={14} />
                         Yes, Delete
                     </button>
                 </div>
@@ -759,6 +802,7 @@ const EmployeeRow = ({ employee, onEdit, onDelete, onTransparencyClick, visibleC
 
     const liveStatus = (liveMatch?.status || '').toLowerCase();
     const dbStatus = (employee.status || '').toLowerCase();
+    const accountStatus = (employee.accountStatus || employee.status || '').toLowerCase();
 
     // Explicit offline check: if clocked out or marked offline, employee is OFFLINE
     const isExplicitlyOffline = liveStatus === 'offline' || 
@@ -794,11 +838,11 @@ const EmployeeRow = ({ employee, onEdit, onDelete, onTransparencyClick, visibleC
     let badgeClass = 'bg-[#EEE8DD] text-[#777367] dark:bg-[#1E2419] dark:text-[#B8B3A7] border border-[#D6CDBC] dark:border-[#384232]';
     let dotClass = 'bg-[#9E988A]';
 
-    if (dbStatus === 'deactivated') {
+    if (accountStatus === 'deactivated' || dbStatus === 'deactivated') {
         badgeText = 'Deactivated';
         badgeClass = 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200 dark:border-rose-800';
         dotClass = 'bg-rose-500';
-    } else if (dbStatus === 'pending' || dbStatus === 'invited') {
+    } else if (accountStatus === 'pending' || accountStatus === 'invited' || dbStatus === 'pending' || dbStatus === 'invited') {
         badgeText = 'Invited';
         badgeClass = 'bg-[#B9955B]/15 text-[#A17D45] dark:text-[#D3B98D] border border-[#B9955B]/30';
         dotClass = 'bg-[#B9955B]';
@@ -814,6 +858,14 @@ const EmployeeRow = ({ employee, onEdit, onDelete, onTransparencyClick, visibleC
         badgeText = 'Working';
         badgeClass = 'bg-[#EAEFEA] dark:bg-[#1E2B20] text-[#5E7D64] dark:text-[#8BB394] border border-[#C5D7C7] dark:border-[#325238]';
         dotClass = 'bg-[#5E7D64] animate-pulse';
+    } else if (accountStatus === 'idle') {
+        badgeText = 'Idle';
+        badgeClass = 'bg-amber-100/80 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-300 dark:border-amber-800';
+        dotClass = 'bg-amber-500';
+    } else if (accountStatus === 'active') {
+        badgeText = 'Active';
+        badgeClass = 'bg-[#EAEFEA] dark:bg-[#1E2B20] text-[#5E7D64] dark:text-[#8BB394] border border-[#C5D7C7] dark:border-[#325238]';
+        dotClass = 'bg-[#5E7D64]';
     }
 
     const workTimeDisplay = (() => {
@@ -1106,12 +1158,13 @@ export function EmployeeManagement() {
             (teamName?.toLowerCase() ?? '').includes(q) ||
             (emp.email?.toLowerCase() ?? '').includes(q);
         
-        const status = emp.status?.toLowerCase() || '';
+        const liveStatus = (emp.status || '').toLowerCase();
+        const accStatus = (emp.accountStatus || emp.status || '').toLowerCase();
         const matchesTab = activeTab === 'All' ? true :
-            activeTab === 'Active' ? ['active', 'idle', 'offline', 'online', 'break', 'invited', 'pending'].includes(status) :
-            activeTab === 'Pending' ? ['pending', 'invited'].includes(status) :
-            activeTab === 'Deactivated' ? status === 'deactivated' :
-            status === 'merged';
+            activeTab === 'Active' ? (accStatus !== 'deactivated' && !['pending', 'invited'].includes(accStatus) && (accStatus === 'active' || ['online', 'break', 'idle'].includes(liveStatus))) :
+            activeTab === 'Pending' ? (['pending', 'invited'].includes(accStatus) || ['pending', 'invited'].includes(liveStatus)) :
+            activeTab === 'Deactivated' ? (accStatus === 'deactivated' || liveStatus === 'deactivated') :
+            accStatus === 'merged';
             
         return matchesSearch && matchesTab;
     });

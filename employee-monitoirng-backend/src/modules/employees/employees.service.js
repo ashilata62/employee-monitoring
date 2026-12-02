@@ -296,6 +296,19 @@ const updateEmployee = async (id, data) => {
     // Filter and prepare employee update data
     const updateData = {};
     if (employeeData.fullName !== undefined) updateData.fullName = employeeData.fullName;
+
+    if (employeeData.email !== undefined && employeeData.email.trim() !== '') {
+        const normalizedEmail = employeeData.email.trim().toLowerCase();
+        const existingEmail = await prisma.employee.findFirst({
+            where: { email: normalizedEmail, id: { not: id } }
+        });
+        if (existingEmail) {
+            const error = new Error(`Employee with email "${normalizedEmail}" already exists.`);
+            error.statusCode = 409;
+            throw error;
+        }
+        updateData.email = normalizedEmail;
+    }
     
     // Sanitize teamId: if empty string, none, or invalid, set to null to avoid foreign key failure
     if (employeeData.teamId !== undefined) {
@@ -314,6 +327,9 @@ const updateEmployee = async (id, data) => {
         else if (cleanLoc.includes('remote')) updateData.workMode = 'Remote';
         else if (cleanLoc.includes('hybrid')) updateData.workMode = 'Hybrid';
     }
+    if (employeeData.workMode !== undefined) {
+        updateData.workMode = employeeData.workMode;
+    }
 
     if (employeeData.status !== undefined) updateData.status = employeeData.status;
     if (employeeData.role !== undefined) updateData.role = employeeData.role;
@@ -327,11 +343,12 @@ const updateEmployee = async (id, data) => {
         include: { user: true }
     });
 
-    // Keep linked User name and role in sync with Employee
-    if ((employeeData.fullName || employeeData.role) && employee.user) {
+    // Keep linked User name, email and role in sync with Employee
+    if ((employeeData.fullName || employeeData.role || updateData.email) && employee.user) {
         const userSyncData = {};
         if (employeeData.fullName) userSyncData.name = employeeData.fullName;
         if (employeeData.role) userSyncData.role = employeeData.role;
+        if (updateData.email) userSyncData.email = updateData.email;
         await prisma.user.update({
             where: { id: employee.user.id },
             data: userSyncData

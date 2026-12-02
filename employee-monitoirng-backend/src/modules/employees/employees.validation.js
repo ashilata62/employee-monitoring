@@ -15,9 +15,11 @@ const inviteEmployeeSchema = z.object({
 
 const updateEmployeeSchema = z.object({
     fullName: z.string().optional(),
+    email: z.string().email("Valid email is required").optional(),
     role: z.enum(['ADMIN', 'MANAGER', 'EMPLOYEE']).optional(),
     teamId: z.string().optional().nullable(),
     location: z.string().optional(),
+    workMode: z.string().optional(),
     status: z.enum(['INVITED', 'ACTIVE', 'OFFLINE', 'IDLE', 'DEACTIVATED', 'MERGED']).optional(),
     hourlyRate: z.number().optional(),
     avatar: z.string().optional(),
