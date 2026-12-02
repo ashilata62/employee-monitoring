@@ -89,111 +89,111 @@ export function LocationInsightsSettings() {
     const currentTab = routerLocation.pathname.includes('workload-distribution') ? 'workload-distribution' : 'location-insights';
 
     return (
-        <div className="max-w-6xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20">
+        <div className="max-w-5xl mx-auto space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-14">
             {/* Header / Breadcrumb */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
                     <button
                         onClick={handleBack}
-                        className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-all hover:scale-105 shadow-sm"
+                        className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-all shadow-sm cursor-pointer"
                     >
-                        <ChevronLeft size={20} />
+                        <ChevronLeft size={16} />
                     </button>
                     <div>
-                        <nav className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">
+                        <nav className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">
                             <span className="hover:text-slate-600 transition-colors cursor-pointer" onClick={() => navigate(`${rolePath}/settings`)}>Settings</span>
                             <span>/</span>
                             <span className="text-primary-600">Reports</span>
                         </nav>
-                        <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">Configuration</h1>
+                        <h1 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">Configuration</h1>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
                     <button
                         onClick={() => setIsAddModalOpen(true)}
-                        className="h-12 px-6 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center gap-3 hover:scale-[1.02] active:scale-95 transition-all shadow-xl"
+                        className="h-8 px-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg font-bold text-[11px] uppercase tracking-wider flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition-all shadow-sm cursor-pointer"
                     >
-                        <Plus size={18} />
+                        <Plus size={13} />
                         Add Location
                     </button>
 
                     <button
                         onClick={handleAutoDetect}
-                        className="h-12 px-6 bg-white dark:bg-slate-900 border-2 border-slate-100 dark:border-slate-800 text-slate-600 dark:text-slate-300 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center gap-3 hover:border-primary-500 hover:text-primary-600 transition-all active:scale-95"
+                        className="h-8 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 rounded-lg font-bold text-[11px] uppercase tracking-wider flex items-center gap-1.5 hover:border-primary-500 hover:text-primary-600 transition-all active:scale-95 cursor-pointer"
                     >
-                        <LocateFixed size={18} />
+                        <LocateFixed size={13} />
                         Auto-detection
                     </button>
                 </div>
             </div>
 
             {/* Enterprise Tabs */}
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900/50 rounded-2xl w-fit border border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900/50 rounded-xl w-fit border border-slate-200 dark:border-slate-800">
                 {tabs.map((tab) => (
                     <button
                         key={tab.id}
                         onClick={() => navigate(tab.path)}
                         className={cn(
-                            "flex items-center gap-2 px-6 py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all",
+                            "flex items-center gap-1.5 px-4 py-1.5 rounded-lg font-bold text-[11px] uppercase tracking-wider transition-all cursor-pointer",
                             currentTab === tab.id
                                 ? "bg-white dark:bg-slate-800 text-primary-600 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700"
                                 : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                         )}
                     >
-                        <tab.icon size={16} />
+                        <tab.icon size={13} />
                         {tab.label}
                     </button>
                 ))}
             </div>
 
             {/* Main Content Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                 {/* Left: Configuration Form & List */}
-                <div className="lg:col-span-2 space-y-6">
-                    <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden relative">
-                        <div className="p-8 relative z-10">
-                            <div className="flex items-center justify-between mb-8">
-                                <h3 className="text-lg font-black text-slate-900 dark:text-white uppercase tracking-tight">Active Office Locations</h3>
-                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] bg-slate-50 dark:bg-slate-800 px-4 py-1.5 rounded-full">
+                <div className="lg:col-span-2 space-y-4">
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden relative">
+                        <div className="p-5 relative z-10">
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-tight">Active Office Locations</h3>
+                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50 dark:bg-slate-800 px-3 py-1 rounded-full">
                                     {locationSettings.locations.length} Total
                                 </div>
                             </div>
 
-                            <div className="space-y-4">
+                            <div className="space-y-3">
                                 {locationSettings.locations.length === 0 ? (
-                                    <div className="flex flex-col items-center justify-center p-12 border-2 border-dashed border-slate-100 dark:border-slate-800 rounded-[2rem]">
-                                        <div className="h-16 w-16 bg-slate-50 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4">
-                                            <MapPin size={32} className="text-slate-300" />
+                                    <div className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-slate-100 dark:border-slate-800 rounded-xl">
+                                        <div className="h-11 w-11 bg-slate-50 dark:bg-slate-800 rounded-full flex items-center justify-center mb-2.5">
+                                            <MapPin size={20} className="text-slate-300" />
                                         </div>
-                                        <p className="text-sm font-bold text-slate-400 uppercase tracking-widest">No locations configured yet</p>
+                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">No locations configured yet</p>
                                     </div>
                                 ) : (
                                     locationSettings.locations.map((loc) => (
-                                        <div key={loc.id} className="group flex items-center justify-between p-6 bg-slate-50/50 dark:bg-slate-800/30 rounded-3xl border border-slate-100/50 dark:border-slate-800/50 hover:border-primary-500/30 transition-all">
-                                            <div className="flex items-center gap-5">
-                                                <div className="h-12 w-12 rounded-2xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 flex items-center justify-center text-primary-600 shadow-sm group-hover:scale-110 transition-transform">
-                                                    {loc.type === 'Office' ? <Building2 size={22} /> : loc.type === 'Remote' ? <Home size={22} /> : <Share2 size={22} />}
+                                        <div key={loc.id} className="group flex items-center justify-between p-3.5 bg-slate-50/50 dark:bg-slate-800/30 rounded-xl border border-slate-100 dark:border-slate-800 hover:border-primary-500/30 transition-all">
+                                            <div className="flex items-center gap-3.5">
+                                                <div className="h-9 w-9 rounded-lg bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 flex items-center justify-center text-primary-600 shadow-sm">
+                                                    {loc.type === 'Office' ? <Building2 size={16} /> : loc.type === 'Remote' ? <Home size={16} /> : <Share2 size={16} />}
                                                 </div>
                                                 <div>
-                                                    <p className="font-black text-slate-900 dark:text-white uppercase tracking-tight">{loc.name}</p>
-                                                    <div className="flex items-center gap-2 mt-1">
-                                                        <span className="text-[10px] font-black text-primary-500 uppercase">{loc.type}</span>
+                                                    <p className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-tight">{loc.name}</p>
+                                                    <div className="flex items-center gap-2 mt-0.5">
+                                                        <span className="text-[10px] font-bold text-primary-500 uppercase">{loc.type}</span>
                                                         <span className="h-1 w-1 rounded-full bg-slate-300 dark:bg-slate-600" />
-                                                        <span className="text-[10px] font-bold text-slate-400 truncate max-w-[200px]">{loc.address}</span>
+                                                        <span className="text-[10px] font-semibold text-slate-400 truncate max-w-[200px]">{loc.address}</span>
                                                     </div>
                                                 </div>
                                             </div>
-                                            <div className="flex items-center gap-4">
+                                            <div className="flex items-center gap-3">
                                                 <div className="text-right">
                                                     <p className="text-xs font-black text-slate-900 dark:text-white">{loc.attendanceThreshold}h</p>
-                                                    <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">Threshold</p>
+                                                    <p className="text-[9px] font-bold text-slate-400 uppercase">Threshold</p>
                                                 </div>
                                                 <button
                                                     onClick={() => deleteLocation(loc.id)}
-                                                    className="h-10 w-10 flex items-center justify-center rounded-xl text-slate-300 hover:text-red-500 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 opacity-0 group-hover:opacity-100 transition-all active:scale-95"
+                                                    className="h-8 w-8 flex items-center justify-center rounded-lg text-slate-300 hover:text-red-500 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 opacity-0 group-hover:opacity-100 transition-all active:scale-95 cursor-pointer"
                                                 >
-                                                    <Trash2 size={18} />
+                                                    <Trash2 size={14} />
                                                 </button>
                                             </div>
                                         </div>
@@ -205,55 +205,55 @@ export function LocationInsightsSettings() {
                 </div>
 
                 {/* Right: Global Settings & Info */}
-                <div className="space-y-6">
-                    <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white relative overflow-hidden">
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-primary-500/20 blur-3xl -mr-16 -mt-16 rounded-full" />
+                <div className="space-y-4">
+                    <div className="bg-slate-900 rounded-2xl p-5 text-white relative overflow-hidden">
+                        <div className="absolute top-0 right-0 w-24 h-24 bg-primary-500/20 blur-2xl -mr-10 -mt-10 rounded-full" />
 
-                        <h3 className="text-sm font-black uppercase tracking-[0.2em] text-primary-400 mb-6 flex items-center gap-2">
-                            <LayoutDashboard size={16} />
+                        <h3 className="text-xs font-black uppercase tracking-widest text-primary-400 mb-4 flex items-center gap-2">
+                            <LayoutDashboard size={14} />
                             Universal Settings
                         </h3>
 
-                        <div className="space-y-8">
+                        <div className="space-y-4">
                             {/* Threshold Control */}
-                            <div className="space-y-4">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block ml-1">Default Attendance Threshold</label>
-                                <div className="flex items-center gap-4">
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block ml-0.5">Default Attendance Threshold</label>
+                                <div className="flex items-center gap-3">
                                     <div className="flex-1 relative">
                                         <input
                                             type="number"
                                             value={locationSettings.attendanceThreshold}
                                             onChange={(e) => updateThreshold(parseFloat(e.target.value) || 0)}
-                                            className="w-full h-14 bg-white/5 border-2 border-white/10 rounded-2xl px-6 font-bold text-white focus:border-primary-500 outline-none transition-all"
+                                            className="w-full h-10 bg-white/5 border border-white/15 rounded-xl px-4 text-sm font-bold text-white focus:border-primary-500 outline-none transition-all"
                                         />
-                                        <span className="absolute right-6 top-1/2 -translate-y-1/2 text-white/30 font-black">HRS</span>
+                                        <span className="absolute right-4 top-1/2 -translate-y-1/2 text-white/40 text-xs font-bold">HRS</span>
                                     </div>
                                 </div>
                             </div>
 
                             {/* Auto Detection Toggle */}
-                            <div className="flex items-center justify-between p-6 bg-white/5 rounded-[2rem] border border-white/10">
+                            <div className="flex items-center justify-between p-3.5 bg-white/5 rounded-xl border border-white/10">
                                 <div>
-                                    <p className="text-xs font-black uppercase tracking-tight">Geo-Detection</p>
-                                    <p className="text-[10px] font-bold text-slate-400 mt-1">Automatic office binding</p>
+                                    <p className="text-xs font-bold uppercase tracking-tight">Geo-Detection</p>
+                                    <p className="text-[10px] font-medium text-slate-400 mt-0.5">Automatic office binding</p>
                                 </div>
                                 <button
                                     onClick={toggleAutoDetection}
                                     className={cn(
-                                        "w-12 h-6 rounded-full relative transition-all duration-500",
-                                        locationSettings.autoDetectionEnabled ? "bg-primary-500 shadow-[0_0_15px_rgba(59,130,246,0.5)]" : "bg-white/20"
+                                        "w-10 h-5 rounded-full relative transition-all duration-300 cursor-pointer",
+                                        locationSettings.autoDetectionEnabled ? "bg-primary-500 shadow-[0_0_12px_rgba(59,130,246,0.4)]" : "bg-white/20"
                                     )}
                                 >
                                     <div className={cn(
-                                        "absolute top-1 h-4 w-4 bg-white rounded-full transition-all duration-300 shadow-md",
-                                        locationSettings.autoDetectionEnabled ? "left-7" : "left-1"
+                                        "absolute top-0.5 h-4 w-4 bg-white rounded-full transition-all duration-300 shadow-sm",
+                                        locationSettings.autoDetectionEnabled ? "left-5" : "left-0.5"
                                     )} />
                                 </button>
                             </div>
 
                             {/* Help Box */}
-                            <div className="p-6 bg-primary-500/10 rounded-[2rem] border border-primary-500/20">
-                                <p className="text-[10px] font-bold text-primary-300 leading-relaxed italic">
+                            <div className="p-3.5 bg-primary-500/10 rounded-xl border border-primary-500/20">
+                                <p className="text-[10px] font-medium text-primary-200 leading-relaxed">
                                     Enterprise locations allow you to filter reports by physical work zones. Thresholds determine compliance metrics in the Location Insights dashboard.
                                 </p>
                             </div>

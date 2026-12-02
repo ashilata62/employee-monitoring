@@ -20,7 +20,9 @@ import {
 } from 'recharts';
 import api from '../../services/apiClient';
 import { useAuthStore } from '../../store/authStore';
+import { useFilterStore } from '../../store/filterStore';
 import { InsightfulModuleSwitcher } from '../../components/common/InsightfulModuleSwitcher';
+import { ExportDropdown } from '../../components/common/ExportDropdown';
 
 const cleanLocation = (loc) => {
     if (!loc) return 'Office';
@@ -115,6 +117,7 @@ const MetricCompareBar = ({ label, officeVal = 0, remoteVal = 0, officeHours = '
 
 export function LocationInsights() {
     const { role } = useAuthStore();
+    const { dateRange, selectedEmployee, selectedTeam } = useFilterStore();
     const navigate = useNavigate();
     const [locationReport, setLocationReport] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -126,7 +129,15 @@ export function LocationInsights() {
             if (!isBackground) setLoading(true);
             try {
                 // Fetch real location report from database
-                const res = await api.get('/reports?type=location');
+                const res = await api.get('/reports', {
+                    params: {
+                        type: 'location',
+                        ...(dateRange?.start ? { startDate: dateRange.start } : {}),
+                        ...(dateRange?.end ? { endDate: dateRange.end } : {}),
+                        ...(selectedEmployee ? { userId: selectedEmployee } : {}),
+                        ...(selectedTeam ? { teamId: selectedTeam } : {})
+                    }
+                });
                 const data = res.data?.data || res.data || {};
                 setLocationReport(data);
             } catch (err) {
@@ -139,7 +150,7 @@ export function LocationInsights() {
         fetchLocationData();
         const interval = setInterval(() => fetchLocationData(true), 30000);
         return () => clearInterval(interval);
-    }, []);
+    }, [dateRange?.start, dateRange?.end, selectedEmployee, selectedTeam]);
 
     const rolePrefix = role ? `/${role.toLowerCase()}` : '/admin';
 
@@ -191,19 +202,24 @@ export function LocationInsights() {
                     </p>
                 </div>
 
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={() => navigate(`${rolePrefix}/settings/reports/location-insights`)}
-                        className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl hover:bg-slate-50 transition-all shadow-sm"
-                    >
-                        Configure Locations
-                    </button>
-                    <button
-                        onClick={handleExport}
-                        className="px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 rounded-xl transition-all shadow-sm flex items-center gap-1.5"
-                    >
-                        <Download size={14} /> Export
-                    </button>
+                <div className="flex items-center gap-2">
+                    <ExportDropdown
+                        data={filteredEmployees}
+                        columns={[
+                            { header: 'Employee Name', key: 'name' },
+                            { header: 'Location', key: 'location' },
+                            { header: 'Work Time', key: 'workTime' },
+                            { header: 'Productive Time', key: 'productiveTime' },
+                            { header: 'Utilization', key: 'utilization', formatter: (val) => `${val || 0}%` }
+                        ]}
+                        fileName={`location-insights-report-${new Date().toISOString().split('T')[0]}`}
+                        buttonClassName="h-8 px-2.5 text-[11px] rounded-lg bg-[#30382B] text-white border-[#30382B] hover:bg-[#3C4536]"
+                        metadata={{
+                            title: 'Office vs Remote (Location Insights) Report',
+                            dateRange: dateRange?.start && dateRange?.end ? `${dateRange.start} to ${dateRange.end}` : 'Today',
+                            filters: selectedLocationFilter
+                        }}
+                    />
                 </div>
             </div>
 

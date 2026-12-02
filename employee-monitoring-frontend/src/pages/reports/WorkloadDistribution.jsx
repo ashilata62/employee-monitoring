@@ -15,7 +15,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useReportsStore } from '../../store/reportsStore';
 import { useFilterStore } from '../../store/filterStore';
-import { FilterDropdown } from '../../components/FilterDropdown';
+import { ReportFilterDropdown } from '../../components/reports/ReportFilterDropdown';
 import { ReportsCalendar } from '../../components/ReportsCalendar';
 import { ExportDropdown } from '../../components/common/ExportDropdown';
 
@@ -61,6 +61,8 @@ export function WorkloadDistribution() {
     const navigate = useNavigate();
     const { reportsSettings, reportData, fetchReportData, loading } = useReportsStore();
     const { selectedEmployee, selectedTeam } = useFilterStore();
+    const [selectedEmployees, setSelectedEmployees] = useState(() => (selectedEmployee ? [selectedEmployee] : []));
+    const [selectedTeams, setSelectedTeams] = useState(() => (selectedTeam ? [selectedTeam] : []));
     const { optimalFrom, optimalTo } = reportsSettings.workloadDistribution;
 
     const rawData = reportData['workload'] || [];
@@ -103,15 +105,15 @@ export function WorkloadDistribution() {
             fetchReportData('workload', { 
                 startDate: start, 
                 endDate: end,
-                userId: selectedEmployee,
-                teamId: selectedTeam
+                userId: selectedEmployees.length ? selectedEmployees.join(',') : undefined,
+                teamId: selectedTeams.length ? selectedTeams.join(',') : undefined
             });
         };
 
         loadData();
         const interval = setInterval(loadData, 30000);
         return () => clearInterval(interval);
-    }, [selectedPreset, fetchReportData, selectedEmployee, selectedTeam]);
+    }, [selectedPreset, fetchReportData, selectedEmployees, selectedTeams]);
 
     const activeData = React.useMemo(() => {
         return rawData;
@@ -144,9 +146,9 @@ export function WorkloadDistribution() {
                         <button
                             ref={calendarBtnRef}
                             onClick={() => setIsCalendarOpen(v => !v)}
-                            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold border transition-all cursor-pointer ${isCalendarOpen ? 'bg-[#30382B] text-white border-[#30382B] dark:bg-[#B9955B]' : 'bg-[#EEE8DD] dark:bg-[#252B20] border-[#D6CDBC] dark:border-[#384232] text-[#29291F] dark:text-[#F5F1E9] hover:bg-[#E5DDCF] dark:hover:bg-[#1E2419]'}`}
+                            className={`h-8 flex items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold border transition-all cursor-pointer ${isCalendarOpen ? 'bg-[#30382B] text-white border-[#30382B] dark:bg-[#B9955B]' : 'bg-[#EEE8DD] dark:bg-[#252B20] border-[#D6CDBC] dark:border-[#384232] text-[#29291F] dark:text-[#F5F1E9] hover:bg-[#E5DDCF] dark:hover:bg-[#1E2419]'}`}
                         >
-                            <CalendarIcon size={14} className={isCalendarOpen ? 'text-[#D3B98D] dark:text-white' : 'text-[#B9955B]'} />
+                            <CalendarIcon size={12} className={isCalendarOpen ? 'text-[#D3B98D] dark:text-white' : 'text-[#B9955B]'} />
                             <span>{selectedPreset}</span>
                         </button>
 
@@ -165,7 +167,12 @@ export function WorkloadDistribution() {
                     </div>
 
                     {/* Add Filter */}
-                    <FilterDropdown />
+                    <ReportFilterDropdown
+                        selectedEmployees={selectedEmployees}
+                        selectedTeams={selectedTeams}
+                        onChangeEmployees={setSelectedEmployees}
+                        onChangeTeams={setSelectedTeams}
+                    />
 
                     <ExportDropdown
                         data={activeData}
@@ -181,6 +188,7 @@ export function WorkloadDistribution() {
                             { header: 'Efficiency', key: 'efficiency', formatter: (_, row) => `${Math.min(Math.round(((row.hours || 0) / (row.capacity || 1)) * 100), 100)}%` }
                         ]}
                         fileName="workload-distribution"
+                        buttonClassName="h-8 px-2.5 text-[11px] rounded-lg"
                         metadata={{
                             title: 'Workload Distribution Report',
                             dateRange: selectedPreset,
@@ -192,19 +200,19 @@ export function WorkloadDistribution() {
 
             {/* Content */}
             {activeData.length > 0 ? (
-                <div className="grid gap-6 md:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {activeData.map((item) => {
                         const pct = Math.round((item.hours / item.capacity) * 100);
                         return (
-                            <div key={item.team} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                                <div className="flex items-center justify-between mb-4">
-                                    <div className="flex items-center gap-3">
-                                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-100 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400">
-                                            <Users2 size={20} />
+                            <div key={item.team} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                                <div className="flex items-center justify-between mb-3">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-100 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400 shrink-0">
+                                            <Users2 size={16} />
                                         </div>
-                                        <h3 className="font-bold text-slate-900 dark:text-white">{item.team}</h3>
+                                        <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">{item.team}</h3>
                                     </div>
-                                    <div className={`px-3 py-1 rounded-full text-xs font-bold ${pct >= optimalFrom && pct <= optimalTo
+                                    <div className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${pct >= optimalFrom && pct <= optimalTo
                                             ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
                                             : pct > optimalTo
                                                 ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
@@ -217,15 +225,15 @@ export function WorkloadDistribution() {
                                                 : 'Underloaded'}
                                     </div>
                                 </div>
-                                <div className="space-y-4">
+                                <div className="space-y-2.5">
                                     <div className="flex items-end justify-between">
-                                        <div className="space-y-1">
-                                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Utilized Hours</p>
-                                            <p className="text-3xl font-black text-slate-900 dark:text-white">{item.hours}<span className="text-lg font-bold text-slate-400">/ {item.capacity}</span></p>
+                                        <div>
+                                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Utilized Hours</p>
+                                            <p className="text-xl font-black text-slate-900 dark:text-white leading-tight">{item.hours}<span className="text-xs font-bold text-slate-400"> / {item.capacity}h</span></p>
                                         </div>
-                                        <p className="text-sm font-bold text-primary-600 dark:text-primary-400">{pct}% Used</p>
+                                        <p className="text-xs font-bold text-primary-600 dark:text-primary-400">{pct}% Used</p>
                                     </div>
-                                    <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                                         <div
                                             className={`h-full rounded-full transition-all duration-700 ${pct >= optimalFrom && pct <= optimalTo
                                                     ? 'bg-emerald-500'
@@ -233,13 +241,13 @@ export function WorkloadDistribution() {
                                                         ? 'bg-red-500'
                                                         : 'bg-amber-500'
                                                 }`}
-                                            style={{ width: `${pct}%` }}
+                                            style={{ width: `${Math.min(pct, 100)}%` }}
                                         />
                                     </div>
-                                    <div className="flex items-center gap-4 pt-2">
+                                    <div className="flex items-center justify-between pt-1">
                                         <div className="flex items-center gap-1.5">
-                                            <BarChart2 size={14} className="text-slate-400" />
-                                            <span className="text-xs font-medium text-slate-500">Efficiency: {Math.min(pct, 100)}%</span>
+                                            <BarChart2 size={12} className="text-slate-400" />
+                                            <span className="text-[11px] font-medium text-slate-500">Efficiency: {Math.min(pct, 100)}%</span>
                                         </div>
                                     </div>
                                 </div>

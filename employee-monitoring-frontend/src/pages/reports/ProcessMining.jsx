@@ -14,19 +14,29 @@ import {
     Filter 
 } from 'lucide-react';
 import api from '../../services/apiClient';
+import { useFilterStore } from '../../store/filterStore';
+import { ExportDropdown } from '../../components/common/ExportDropdown';
 import { toast } from '../../utils/toastManager';
 import { cn } from '../../utils/cn';
 
 export default function ProcessMining() {
+    const { dateRange, selectedEmployee, selectedTeam } = useFilterStore();
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState(null);
     const [exporting, setExporting] = useState(false);
     const [activeTab, setActiveTab] = useState('graph'); // 'graph' | 'bottlenecks' | 'variants' | 'apps'
 
+    const filterParams = {
+        ...(dateRange?.start ? { startDate: dateRange.start } : {}),
+        ...(dateRange?.end ? { endDate: dateRange.end } : {}),
+        ...(selectedEmployee ? { userId: selectedEmployee } : {}),
+        ...(selectedTeam ? { teamId: selectedTeam } : {})
+    };
+
     const fetchDiscovery = async () => {
         try {
             setLoading(true);
-            const res = await api.get('/process-mining/discovery');
+            const res = await api.get('/process-mining/discovery', { params: filterParams });
             if (res.data?.success) {
                 setData(res.data.data);
             } else {
@@ -44,12 +54,12 @@ export default function ProcessMining() {
         fetchDiscovery();
         const interval = setInterval(fetchDiscovery, 60000);
         return () => clearInterval(interval);
-    }, []);
+    }, [dateRange?.start, dateRange?.end, selectedEmployee, selectedTeam]);
 
     const handleExport = async () => {
         try {
             setExporting(true);
-            const res = await api.get('/process-mining/export');
+            const res = await api.get('/process-mining/export', { params: filterParams });
             const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
@@ -102,20 +112,63 @@ export default function ProcessMining() {
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
                     <button
                         onClick={fetchDiscovery}
-                        className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 transition-all shadow-sm"
+                        className="h-8 inline-flex items-center gap-1.5 px-2.5 text-[11px] font-semibold text-[#29291F] dark:text-[#F5F1E9] bg-[#EEE8DD] dark:bg-[#252B20] border border-[#D6CDBC] dark:border-[#384232] rounded-lg hover:bg-[#E5DDCF] dark:hover:bg-[#1E2419] transition-all shadow-warm-xs cursor-pointer"
                     >
-                        <RefreshCw size={14} /> Refresh Logs
+                        <RefreshCw size={12} className="text-[#B9955B]" /> Refresh
                     </button>
-                    <button
-                        onClick={handleExport}
-                        disabled={exporting}
-                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-primary-600 to-indigo-600 rounded-xl hover:shadow-lg hover:shadow-primary-500/20 transition-all"
-                    >
-                        <Download size={14} /> {exporting ? 'Exporting...' : 'Export Audit Report'}
-                    </button>
+                    <ExportDropdown
+                        data={[
+                            {
+                                metric: 'Cases Mined',
+                                value: summary.totalCasesMined || 0,
+                                detail: `${summary.activeWorkflows || 0} active, ${summary.completedWorkflows || 0} finalized`
+                            },
+                            {
+                                metric: 'Cycle Efficiency (PCE)',
+                                value: summary.processCycleEfficiency || '0%',
+                                detail: 'Active Time / Total Lead Time'
+                            },
+                            {
+                                metric: 'Avg Lead Time',
+                                value: summary.averageLeadTime || '0.0 hours',
+                                detail: 'Initiation to final delivery'
+                            },
+                            {
+                                metric: 'Rework Rate',
+                                value: summary.reworkRate || '0%',
+                                detail: 'Backward QA / reject loops'
+                            },
+                            {
+                                metric: 'Maturity Score',
+                                value: `${summary.processMaturityScore || 0}/100`,
+                                detail: 'Operational health index'
+                            },
+                            ...bottlenecks.map((b) => ({
+                                metric: `Bottleneck: ${b.stage || b.transition || 'Stage'}`,
+                                value: b.impactHours || b.severity || '-',
+                                detail: b.rootCause || ''
+                            })),
+                            ...variants.map((v) => ({
+                                metric: `Variant: ${v.name}`,
+                                value: `${v.count} (${v.percentage}%)`,
+                                detail: 'Process variant frequency'
+                            }))
+                        ]}
+                        columns={[
+                            { header: 'Metric / Item', key: 'metric' },
+                            { header: 'Value', key: 'value' },
+                            { header: 'Details', key: 'detail' }
+                        ]}
+                        fileName={`process-mining-report-${new Date().toISOString().split('T')[0]}`}
+                        buttonClassName="h-8 px-2.5 text-[11px] rounded-lg bg-[#30382B] text-white border-[#30382B] hover:bg-[#3C4536]"
+                        metadata={{
+                            title: 'Automated Process Mining Report',
+                            dateRange: dateRange?.start && dateRange?.end ? `${dateRange.start} to ${dateRange.end}` : 'All Time'
+                        }}
+                    />
                 </div>
             </div>
 

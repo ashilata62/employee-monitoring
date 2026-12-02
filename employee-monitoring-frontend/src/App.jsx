@@ -28,7 +28,6 @@ import { SetupPassword } from './pages/SetupPassword';
 import { SetupAgent } from './pages/SetupAgent';
 import { Login } from './pages/Login';
 import { WorkloadDistributionSettings } from './pages/settings/reports/WorkloadDistributionSettings';
-import { LocationInsightsSettings } from './pages/settings/reports/LocationInsightsSettings';
 import { AlertsLayout } from './pages/settings/alerts/AlertsLayout';
 import { AttendanceAlerts } from './pages/settings/alerts/AttendanceAlerts';
 import { SecurityAlerts } from './pages/settings/alerts/SecurityAlerts';
@@ -200,11 +199,6 @@ function App() {
                                         <Route path="settings/reports/workload-distribution" element={
                                             <RoleRoute allowedRoles={['ADMIN']}>
                                                 <WorkloadDistributionSettings />
-                                            </RoleRoute>
-                                        } />
-                                        <Route path="settings/reports/location-insights" element={
-                                            <RoleRoute allowedRoles={['ADMIN']}>
-                                                <LocationInsightsSettings />
                                             </RoleRoute>
                                         } />
 
