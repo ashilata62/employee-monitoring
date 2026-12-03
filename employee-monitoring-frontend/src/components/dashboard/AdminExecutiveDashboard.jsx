@@ -463,17 +463,17 @@ export function AdminExecutiveDashboard({
                 <div>
                     <div className="flex items-center gap-2.5">
                         <span className="px-3 py-1 rounded-full bg-[#B9955B]/15 text-[#B9955B] dark:bg-[#B9955B]/25 dark:text-[#D3B98D] text-[10px] font-bold uppercase tracking-wider border border-[#B9955B]/30 flex items-center gap-1.5">
-                            <Sparkles size={12} /> Executive Command Center
+                            <Sparkles size={12} /> Admin Overview
                         </span>
                         <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#EAEFEA] dark:bg-[#1E2B20] text-[#5E7D64] dark:text-[#8BB394] text-[10px] font-bold uppercase tracking-wider">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#5E7D64] animate-pulse" /> Live Telemetry · Auto-Sync
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#5E7D64] animate-pulse" /> Live · Auto-Sync
                         </span>
                     </div>
                     <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#29291F] dark:text-[#F5F1E9] mt-2 tracking-tight">
-                        Workforce Intelligence & Governance
+                        Team Live Overview
                     </h1>
                     <p className="text-xs text-[#777367] dark:text-[#B8B3A7] mt-1 font-medium">
-                        Real-time operations radar, cross-department productivity benchmarks, and operational backlog.
+                        Live staff status, team productivity, and pending timesheet approvals.
                     </p>
                 </div>
 
@@ -513,11 +513,11 @@ export function AdminExecutiveDashboard({
 
             {/* Row 1: Top 5 Executive Metric Tiles */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
-                {/* 1. Live Active Workforce */}
+                {/* 1. Staff Online */}
                 <div className="bg-[#EEE8DD] dark:bg-[#252B20] rounded-2xl border border-[#D6CDBC] dark:border-[#384232] p-4 shadow-warm-xs flex flex-col justify-between">
                     <div className="flex items-center justify-between pb-2">
                         <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#777367] dark:text-[#B8B3A7]">
-                            Workforce Online
+                            Staff Online
                         </span>
                         <div className="w-7 h-7 rounded-lg bg-[#5E7D64]/10 dark:bg-[#5E7D64]/20 text-[#5E7D64] dark:text-[#8BB394] flex items-center justify-center">
                             <Users size={14} />
@@ -529,7 +529,7 @@ export function AdminExecutiveDashboard({
                                 {onlineEmployees.length}
                             </span>
                             <span className="text-xs font-medium text-[#777367] dark:text-[#B8B3A7]">
-                                / {allEmployees.length} Headcount
+                                / {allEmployees.length} Total
                             </span>
                         </div>
                         <p className="text-[10px] text-[#5E7D64] dark:text-[#8BB394] font-semibold mt-0.5 flex items-center gap-1">
@@ -539,15 +539,15 @@ export function AdminExecutiveDashboard({
                     </div>
                     <div className="pt-2 border-t border-[#D6CDBC]/60 dark:border-[#384232] text-[10px] text-[#777367] dark:text-[#B8B3A7] flex items-center justify-between">
                         <span>Offline: {offlineCount}</span>
-                        <span className="font-semibold text-[#B9955B]">Real-time Pulse</span>
+                        <span className="font-semibold text-[#B9955B]">Live</span>
                     </div>
                 </div>
 
-                {/* 2. Org-Wide Productivity */}
+                {/* 2. Team Productivity */}
                 <div className="bg-[#EEE8DD] dark:bg-[#252B20] rounded-2xl border border-[#D6CDBC] dark:border-[#384232] p-4 shadow-warm-xs flex flex-col justify-between">
                     <div className="flex items-center justify-between pb-2">
                         <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#777367] dark:text-[#B8B3A7]">
-                            Org Productivity
+                            Team Productivity
                         </span>
                         <div className="w-7 h-7 rounded-lg bg-[#B9955B]/15 text-[#B9955B] flex items-center justify-center">
                             <TrendingUp size={14} />
@@ -559,21 +559,23 @@ export function AdminExecutiveDashboard({
                                 {orgProductivityScore}%
                             </span>
                         </div>
-                        <p className="text-[10px] text-[#5E7D64] dark:text-[#8BB394] font-semibold mt-0.5">
-                            ▲ +3.2% vs prior reference period
+                        <p className="text-[10px] text-[#777367] dark:text-[#B8B3A7] font-medium mt-0.5">
+                            Average productive time
                         </p>
                     </div>
                     <div className="pt-2 border-t border-[#D6CDBC]/60 dark:border-[#384232] text-[10px] text-[#777367] dark:text-[#B8B3A7] flex items-center justify-between">
-                        <span>Company Benchmark: 80%</span>
-                        <span className="font-semibold text-[#5E7D64]">Optimal</span>
+                        <span>Target: 80%</span>
+                        <span className="font-semibold text-[#5E7D64]">
+                            {orgProductivityScore >= 80 ? 'On Track' : 'Needs Focus'}
+                        </span>
                     </div>
                 </div>
 
-                {/* 3. Logged Shift Work Hours */}
+                {/* 3. Hours Worked */}
                 <div className="bg-[#EEE8DD] dark:bg-[#252B20] rounded-2xl border border-[#D6CDBC] dark:border-[#384232] p-4 shadow-warm-xs flex flex-col justify-between">
                     <div className="flex items-center justify-between pb-2">
                         <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#777367] dark:text-[#B8B3A7]">
-                            Total Hours Logged
+                            Hours Worked
                         </span>
                         <div className="w-7 h-7 rounded-lg bg-[#B9955B]/15 text-[#B9955B] flex items-center justify-center">
                             <Clock size={14} />
@@ -586,20 +588,20 @@ export function AdminExecutiveDashboard({
                             </span>
                         </div>
                         <p className="text-[10px] text-[#777367] dark:text-[#B8B3A7] font-medium mt-0.5">
-                            Cumulative tracked shifts
+                            Total logged time
                         </p>
                     </div>
                     <div className="pt-2 border-t border-[#D6CDBC]/60 dark:border-[#384232] text-[10px] text-[#777367] dark:text-[#B8B3A7] flex items-center justify-between">
                         <span>Active: {stats?.summary?.activeTime || '--'}</span>
-                        <span className="font-semibold text-[#B9955B]">Timesheets</span>
+                        <span className="font-semibold text-[#B9955B]">Today</span>
                     </div>
                 </div>
 
-                {/* 4. Active Departments */}
+                {/* 4. Active Teams */}
                 <div className="bg-[#EEE8DD] dark:bg-[#252B20] rounded-2xl border border-[#D6CDBC] dark:border-[#384232] p-4 shadow-warm-xs flex flex-col justify-between">
                     <div className="flex items-center justify-between pb-2">
                         <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#777367] dark:text-[#B8B3A7]">
-                            Departments Active
+                            Active Teams
                         </span>
                         <div className="w-7 h-7 rounded-lg bg-[#30382B] text-[#D3B98D] flex items-center justify-center">
                             <Building2 size={14} />
@@ -608,29 +610,29 @@ export function AdminExecutiveDashboard({
                     <div className="my-1">
                         <div className="flex items-baseline gap-1.5">
                             <span className="text-2xl font-bold font-sans text-[#29291F] dark:text-[#F5F1E9] tabular-nums">
-                                {teamsList.length || 1}
+                                {teamsList.length}
                             </span>
                             <span className="text-xs font-medium text-[#777367] dark:text-[#B8B3A7]">
-                                Teams Operating
+                                Teams
                             </span>
                         </div>
-                        <p className="text-[10px] text-[#777367] dark:text-[#B8B3A7] font-medium mt-0.5">
-                            Dev, Sales, Operations
+                        <p className="text-[10px] text-[#777367] dark:text-[#B8B3A7] font-medium mt-0.5 truncate">
+                            {teamsList.length > 0 ? teamsList.slice(0, 3).map(t => t.name).join(', ') : 'No teams yet'}
                         </p>
                     </div>
                     <div className="pt-2 border-t border-[#D6CDBC]/60 dark:border-[#384232] text-[10px] text-[#777367] dark:text-[#B8B3A7] flex items-center justify-between">
                         <span onClick={() => navigate('/admin/teams')} className="text-[#B9955B] hover:underline cursor-pointer flex items-center gap-0.5">
                             View Teams <ChevronRight size={11} />
                         </span>
-                        <span className="font-semibold text-[#5E7D64]">100% Online</span>
+                        <span className="font-semibold text-[#5E7D64]">Active</span>
                     </div>
                 </div>
 
-                {/* 5. Pending Action Backlog */}
+                {/* 5. Pending Approvals */}
                 <div className="bg-[#EEE8DD] dark:bg-[#252B20] rounded-2xl border border-[#D6CDBC] dark:border-[#384232] p-4 shadow-warm-xs flex flex-col justify-between">
                     <div className="flex items-center justify-between pb-2">
                         <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#777367] dark:text-[#B8B3A7]">
-                            Action Required
+                            Pending Approvals
                         </span>
                         <div className="w-7 h-7 rounded-lg bg-[#FAF0E1] dark:bg-[#2C2415] text-[#C98A3C] flex items-center justify-center border border-[#E8D4B8] dark:border-[#5C4A28]">
                             <ShieldAlert size={14} />
@@ -642,11 +644,11 @@ export function AdminExecutiveDashboard({
                                 {pendingApprovals.length}
                             </span>
                             <span className="text-xs font-medium text-[#777367] dark:text-[#B8B3A7]">
-                                Pending Timesheets
+                                Timesheets
                             </span>
                         </div>
                         <p className="text-[10px] text-[#777367] dark:text-[#B8B3A7] font-medium mt-0.5">
-                            Requires Manager/Admin Sign-off
+                            Waiting for review
                         </p>
                     </div>
                     <div className="pt-2 border-t border-[#D6CDBC]/60 dark:border-[#384232] text-[10px] flex items-center justify-between">
@@ -654,7 +656,7 @@ export function AdminExecutiveDashboard({
                             onClick={() => navigate('/admin/time-attendance')}
                             className="text-[#C98A3C] dark:text-[#E5B56D] font-bold hover:underline cursor-pointer flex items-center gap-0.5"
                         >
-                            Open Review Queue <ArrowUpRight size={11} />
+                            Review Queue <ArrowUpRight size={11} />
                         </span>
                     </div>
                 </div>

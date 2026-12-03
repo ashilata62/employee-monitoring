@@ -11,7 +11,7 @@ All rules below are directly derived from implemented backend services, frontend
   - `EMPLOYEE`: Self-scoped data only (`/employee/*`, own attendance, own screenshots soft-delete, single-task timer).
 
 ## 2. Attendance, Auto-Clockout & Session Timers
-- **Clock-In Requirement:** Backend `tasks.service.js` (`startTimer`) requires an open `Attendance` record (`clockOut: null`) and blocks `BREAK` or `DEACTIVATED` employees.
+- **Manual Clock-In Requirement:** Agent heartbeats (`onAgentPulse` in `attendanceSession.js`) only update `Agent.lastSeen` and `Employee.lastActiveAt` (no auto clock-in). Employees must manually click **Clock In** in the web portal; `tasks.service.js` (`startTimer`) requires an open `Attendance` record (`clockOut: null`) and blocks `BREAK` or `DEACTIVATED` employees.
 - **Stale Session Auto-Clockout (`server.js`):** Every `60s`, `processAllStaleSessions()` checks for active sessions with 10+ minutes of inactivity/offline silence and closes open attendance.
 - **Session Duration (`useLiveTime.js`):** Active work seconds equal `(now - clockIn) - totalBreakSeconds - totalIdleDeductionSeconds`, freezing while `isOnBreak` or `isIdlePaused`.
 - **Agent Online Window (`AgentManagement.jsx`):** A registered desktop agent is considered online when `lastSeen` is within 10 minutes.

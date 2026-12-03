@@ -3,6 +3,8 @@
 Entries reflect verified repository changes and recent commits.
 
 ## Unreleased (Current Working Tree — 2026-12-03)
+- **Manual Clock-In Enforcement (`attendanceSession.js`):**
+  - Removed automatic `attendanceService.clockIn` from `onAgentPulse` so installing or running the Desktop Agent updates `lastSeen` without auto-clocking the employee in.
 - **WebRTC Live Screen Optimization (`agent-source/index.html`, `ScreenshotMonitoring.jsx`):**
   - Fixed 15-second WebRTC reconnect loop in `LiveScreenTab` and `LiveStreamModal` by keying `useEffect` on `selectedEmployeeId` / `targetEmployeeId` instead of employee object references.
   - Added ICE candidate buffering (`pendingCandidates` + `remoteDescSet`) and `oniceconnectionstatechange` handling on both Desktop Agent and Web Portal.
