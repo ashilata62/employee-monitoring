@@ -638,31 +638,116 @@ const getAdherenceReport = async (organizationId, startDate, endDate, params, op
         employeeWhere.teamId = teamIds.length === 1 ? teamIds[0] : { in: teamIds };
     }
 
-    const employees = await prisma.employee.findMany({
-        where: employeeWhere,
-        include: {
-            attendance: {
-                where: { date: { gte: startDate, lte: endDate } }
-            },
-            shifts: {
-                where: { date: { gte: startDate, lte: endDate } }
-            },
-            agent: { select: { status: true, lastSeen: true } },
-            liveActivities: {
-                orderBy: { createdAt: 'desc' },
-                take: 1
+    const [employees, organization] = await Promise.all([
+        prisma.employee.findMany({
+            where: employeeWhere,
+            include: {
+                attendance: {
+                    where: { date: { gte: startDate, lte: endDate } },
+                    orderBy: { clockIn: 'asc' }
+                },
+                shifts: {
+                    where: { date: { gte: startDate, lte: endDate } },
+                    orderBy: { date: 'asc' }
+                },
+                agent: { select: { status: true, lastSeen: true } },
+                liveActivities: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 1
+                }
             }
-        }
-    });
+        }),
+        prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: { workStartTime: true, workEndTime: true }
+        })
+    ]);
 
+    const defaultStart = organization?.workStartTime || '09:00';
+    const defaultEnd = organization?.workEndTime || '18:00';
+    const GRACE_MINUTES = 15;
     const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
 
+    const parseShiftWindow = (dateKey, startStr, endStr) => {
+        const [sH, sM] = String(startStr || defaultStart).split(':').map(n => parseInt(n, 10) || 0);
+        const [eH, eM] = String(endStr || defaultEnd).split(':').map(n => parseInt(n, 10) || 0);
+        const shiftStart = new Date(`${dateKey}T00:00:00`);
+        shiftStart.setHours(sH, sM, 0, 0);
+        const shiftEnd = new Date(`${dateKey}T00:00:00`);
+        shiftEnd.setHours(eH, eM, 0, 0);
+        if (shiftEnd <= shiftStart) {
+            shiftEnd.setDate(shiftEnd.getDate() + 1);
+        }
+        const shiftMinutes = Math.max(1, Math.round((shiftEnd.getTime() - shiftStart.getTime()) / 60000));
+        return { shiftStart, shiftEnd, shiftMinutes };
+    };
+
     const data = employees.map(emp => {
-        const totalAttendance = emp.attendance.length;
-        const lateAttendance = emp.attendance.filter(a => a.late).length;
-        const adherenceScore = totalAttendance > 0
-            ? Math.round(((totalAttendance - lateAttendance) / totalAttendance) * 100)
+        const shiftByDate = {};
+        (emp.shifts || []).forEach(s => {
+            const key = new Date(s.date).toISOString().slice(0, 10);
+            shiftByDate[key] = s;
+        });
+
+        const attByDate = {};
+        (emp.attendance || []).forEach(a => {
+            const key = new Date(a.date).toISOString().slice(0, 10);
+            const cIn = new Date(a.clockIn).getTime();
+            const cOut = a.clockOut ? new Date(a.clockOut).getTime() : null;
+            if (!attByDate[key]) {
+                attByDate[key] = { earliestClockIn: cIn, latestClockOut: cOut, hasOpen: !a.clockOut, anyLate: Boolean(a.late) };
+            } else {
+                attByDate[key].earliestClockIn = Math.min(attByDate[key].earliestClockIn, cIn);
+                if (cOut && (!attByDate[key].latestClockOut || cOut > attByDate[key].latestClockOut)) {
+                    attByDate[key].latestClockOut = cOut;
+                }
+                if (!a.clockOut) attByDate[key].hasOpen = true;
+                if (a.late) attByDate[key].anyLate = true;
+            }
+        });
+
+        const allDates = Array.from(new Set([...Object.keys(shiftByDate), ...Object.keys(attByDate)]));
+        let totalScheduledMinutes = 0;
+        let adheredMinutes = 0;
+        let lateCount = 0;
+
+        allDates.forEach(dateKey => {
+            const shift = shiftByDate[dateKey];
+            const { shiftStart, shiftEnd, shiftMinutes } = parseShiftWindow(
+                dateKey,
+                shift?.startTime || defaultStart,
+                shift?.endTime || defaultEnd
+            );
+            totalScheduledMinutes += shiftMinutes;
+
+            const att = attByDate[dateKey];
+            if (!att) {
+                return; // Missed scheduled shift -> 0 adhered minutes (affects adherence % only)
+            }
+
+            const graceStartMs = shiftStart.getTime() + GRACE_MINUTES * 60000;
+            const graceEndMs = shiftEnd.getTime() - GRACE_MINUTES * 60000;
+            const clockInMs = att.earliestClockIn;
+            const clockOutMs = att.hasOpen
+                ? Math.min(Date.now(), shiftEnd.getTime())
+                : (att.latestClockOut || clockInMs);
+
+            const lateMins = clockInMs > graceStartMs ? Math.round((clockInMs - graceStartMs) / 60000) : 0;
+            const earlyLeaveMins = clockOutMs < graceEndMs ? Math.round((graceEndMs - clockOutMs) / 60000) : 0;
+            if (lateMins > 0 || earlyLeaveMins > 0) lateCount++;
+
+            const missedMins = Math.min(shiftMinutes, lateMins + earlyLeaveMins);
+            adheredMinutes += Math.max(0, shiftMinutes - missedMins);
+        });
+
+        const adherenceScore = totalScheduledMinutes > 0
+            ? Math.max(0, Math.min(100, Math.round((adheredMinutes / totalScheduledMinutes) * 100)))
             : 0;
+
+        const latestShift = emp.shifts && emp.shifts.length > 0 ? emp.shifts[emp.shifts.length - 1] : null;
+        const shiftTime = latestShift
+            ? `${latestShift.startTime} - ${latestShift.endTime}`
+            : `${defaultStart} - ${defaultEnd}`;
 
         const lastSeen = emp.agent?.lastSeen ? new Date(emp.agent.lastSeen) : null;
         const isOnline = emp.agent?.status === 'active' && lastSeen && lastSeen > fiveMinAgo;
@@ -674,8 +759,10 @@ const getAdherenceReport = async (organizationId, startDate, endDate, params, op
             isOnline,
             currentApp: currentApp && currentApp !== 'Unknown' ? currentApp : null,
             scheduledShifts: emp.shifts ? emp.shifts.length : 0,
-            lateCount: lateAttendance,
-            status: totalAttendance === 0 ? 'No Attendance' : adherenceScore >= 90 ? 'Excellent' : adherenceScore >= 80 ? 'Good' : 'Needs Improvement',
+            shiftTime,
+            graceMinutes: GRACE_MINUTES,
+            lateCount,
+            status: allDates.length === 0 ? 'No Attendance' : adherenceScore >= 90 ? 'Excellent' : adherenceScore >= 80 ? 'Good' : 'Needs Improvement',
             adherence: adherenceScore
         };
     });

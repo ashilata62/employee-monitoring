@@ -57,7 +57,10 @@ export function AddEmployeeModal({ isOpen, onClose, initialTab = 'single' }) {
         role: 'EMPLOYEE',
         password: '',
         hourlyRate: '',
-        status: 'INVITED'
+        status: 'INVITED',
+        shiftStartTime: '',
+        shiftEndTime: '',
+        shiftDate: new Date().toISOString().split('T')[0]
     });
 
     // Batch Employees Form
@@ -168,6 +171,12 @@ export function AddEmployeeModal({ isOpen, onClose, initialTab = 'single' }) {
 
             if (hasPassword) {
                 payload.password = singleForm.password.trim();
+            }
+
+            if (singleForm.shiftStartTime && singleForm.shiftEndTime) {
+                payload.shiftStartTime = singleForm.shiftStartTime;
+                payload.shiftEndTime = singleForm.shiftEndTime;
+                payload.shiftDate = singleForm.shiftDate || new Date().toISOString().split('T')[0];
             }
 
             const res = await inviteEmployee(payload);
@@ -578,6 +587,42 @@ export function AddEmployeeModal({ isOpen, onClose, initialTab = 'single' }) {
                                         <p className="text-[10px] text-slate-400 px-1">
                                             When set, creates a direct web & desktop agent login account in database immediately.
                                         </p>
+                                    </div>
+
+                                    {/* Shift Schedule (Optional) */}
+                                    <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                        <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 px-1 block">
+                                            Assign Shift Schedule (Optional · ±15m grace)
+                                        </label>
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                            <div>
+                                                <span className="text-[10px] font-bold text-slate-400 px-1 block mb-1">Shift Date</span>
+                                                <input
+                                                    type="date"
+                                                    value={singleForm.shiftDate}
+                                                    onChange={(e) => setSingleForm({ ...singleForm, shiftDate: e.target.value })}
+                                                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:border-primary-500 transition-all"
+                                                />
+                                            </div>
+                                            <div>
+                                                <span className="text-[10px] font-bold text-slate-400 px-1 block mb-1">Start Time</span>
+                                                <input
+                                                    type="time"
+                                                    value={singleForm.shiftStartTime}
+                                                    onChange={(e) => setSingleForm({ ...singleForm, shiftStartTime: e.target.value })}
+                                                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:border-primary-500 transition-all"
+                                                />
+                                            </div>
+                                            <div>
+                                                <span className="text-[10px] font-bold text-slate-400 px-1 block mb-1">End Time</span>
+                                                <input
+                                                    type="time"
+                                                    value={singleForm.shiftEndTime}
+                                                    onChange={(e) => setSingleForm({ ...singleForm, shiftEndTime: e.target.value })}
+                                                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:border-primary-500 transition-all"
+                                                />
+                                            </div>
+                                        </div>
                                     </div>
 
                                     <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">

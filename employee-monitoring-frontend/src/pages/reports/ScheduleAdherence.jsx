@@ -203,7 +203,9 @@ export function ScheduleAdherence() {
                                             <div className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border ${item.status === 'No Attendance' ? 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700' : item.adherence >= 90 ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : item.adherence >= 80 ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-rose-50 text-rose-600 border-rose-100'}`}>
                                                 {item.status}
                                             </div>
-                                            <span className="text-[11px] font-semibold text-slate-400">Shift Adherence</span>
+                                            <span className="text-[11px] font-semibold text-slate-400">
+                                                {item.shiftTime ? `Shift: ${item.shiftTime} (±${item.graceMinutes || 15}m)` : 'Shift Adherence'}
+                                            </span>
                                             {item.isOnline && item.currentApp && (
                                                 <span className="text-[11px] font-semibold text-primary-600">· Working on {item.currentApp}</span>
                                             )}

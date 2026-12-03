@@ -237,7 +237,10 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
         location: '',
         hourlyRate: 0,
         status: '',
-        password: ''
+        password: '',
+        shiftStartTime: '',
+        shiftEndTime: '',
+        shiftDate: new Date().toISOString().split('T')[0]
     });
 
     useEffect(() => {
@@ -275,7 +278,10 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
                 location: initialLocation,
                 hourlyRate: employee.hourlyRate || 0,
                 status: normalizedStatus,
-                password: ''
+                password: '',
+                shiftStartTime: employee.shiftStartTime || '',
+                shiftEndTime: employee.shiftEndTime || '',
+                shiftDate: employee.shiftDate || new Date().toISOString().split('T')[0]
             });
         }
     }, [employee, isOpen]);
@@ -441,6 +447,40 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
                         </select>
                     </div>
                 )}
+                <div className="space-y-1.5 pt-1">
+                    <label className="text-[10px] font-bold text-[#777367] dark:text-[#B8B3A7] uppercase tracking-wider px-1 block">
+                        Shift Schedule (Optional · ±15m grace)
+                    </label>
+                    <div className="grid grid-cols-3 gap-2.5">
+                        <div>
+                            <span className="text-[10px] font-semibold text-[#777367] dark:text-[#B8B3A7] px-1 block mb-1">Date</span>
+                            <input
+                                type="date"
+                                value={formData.shiftDate || ''}
+                                onChange={(e) => setFormData({ ...formData, shiftDate: e.target.value })}
+                                className="w-full h-10 px-3 rounded-xl border border-[#E5DED2] dark:border-[#384232] bg-[#F5F1E9] dark:bg-[#1E2419] text-xs font-bold text-[#29291F] dark:text-[#F5F1E9] outline-none focus:border-[#B9955B] transition-all"
+                            />
+                        </div>
+                        <div>
+                            <span className="text-[10px] font-semibold text-[#777367] dark:text-[#B8B3A7] px-1 block mb-1">Start</span>
+                            <input
+                                type="time"
+                                value={formData.shiftStartTime || ''}
+                                onChange={(e) => setFormData({ ...formData, shiftStartTime: e.target.value })}
+                                className="w-full h-10 px-3 rounded-xl border border-[#E5DED2] dark:border-[#384232] bg-[#F5F1E9] dark:bg-[#1E2419] text-xs font-bold text-[#29291F] dark:text-[#F5F1E9] outline-none focus:border-[#B9955B] transition-all"
+                            />
+                        </div>
+                        <div>
+                            <span className="text-[10px] font-semibold text-[#777367] dark:text-[#B8B3A7] px-1 block mb-1">End</span>
+                            <input
+                                type="time"
+                                value={formData.shiftEndTime || ''}
+                                onChange={(e) => setFormData({ ...formData, shiftEndTime: e.target.value })}
+                                className="w-full h-10 px-3 rounded-xl border border-[#E5DED2] dark:border-[#384232] bg-[#F5F1E9] dark:bg-[#1E2419] text-xs font-bold text-[#29291F] dark:text-[#F5F1E9] outline-none focus:border-[#B9955B] transition-all"
+                            />
+                        </div>
+                    </div>
+                </div>
                 <div className="space-y-1.5">
                     <div className="flex items-center justify-between px-1">
                         <label className="text-[10px] font-bold text-[#777367] dark:text-[#B8B3A7] uppercase tracking-wider">
