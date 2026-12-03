@@ -32,6 +32,82 @@ import { logAction } from '../utils/logAction';
 import { useToast } from '../context/ToastContext';
 import API_BASE_URL from '../config/api';
 
+const TIME_SLOTS = Array.from({ length: 96 }, (_, i) => {
+    const totalMins = i * 15;
+    const h24 = Math.floor(totalMins / 60);
+    const m = totalMins % 60;
+    const period = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 || 12;
+    const value = `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    const label = `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${period}`;
+    return { value, label };
+});
+
+const format24To12Label = (val) => {
+    if (!val || !val.includes(':')) return '';
+    const [hStr, mStr] = val.split(':');
+    const h24 = parseInt(hStr, 10);
+    if (isNaN(h24)) return val;
+    const period = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 || 12;
+    return `${String(h12).padStart(2, '0')}:${(mStr || '00').slice(0, 2).padStart(2, '0')} ${period}`;
+};
+
+function CompactTimeDropdown({ value, onChange, placeholder }) {
+    const [open, setOpen] = useState(false);
+    const ref = React.useRef(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const handleOutside = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', handleOutside);
+        return () => document.removeEventListener('mousedown', handleOutside);
+    }, [open]);
+
+    const displayLabel = value ? format24To12Label(value) : placeholder;
+
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2 outline-none focus:border-primary-500 cursor-pointer"
+            >
+                <span className={value ? '' : 'text-slate-400 font-semibold'}>{displayLabel}</span>
+                <ChevronRight size={14} className={`text-slate-400 transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />
+            </button>
+            {open && (
+                <div className="absolute left-0 bottom-full mb-1.5 w-full max-h-44 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl py-1 z-50">
+                    <button
+                        type="button"
+                        onClick={() => { onChange(''); setOpen(false); }}
+                        className="w-full text-left px-3 py-1.5 text-xs font-semibold text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer"
+                    >
+                        {placeholder}
+                    </button>
+                    {TIME_SLOTS.map((slot) => (
+                        <button
+                            type="button"
+                            key={slot.value}
+                            onClick={() => { onChange(slot.value); setOpen(false); }}
+                            className={`w-full text-left px-3 py-1.5 text-xs font-bold flex items-center justify-between cursor-pointer ${
+                                value === slot.value
+                                    ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400'
+                                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50'
+                            }`}
+                        >
+                            <span>{slot.label}</span>
+                            {value === slot.value && <Check size={12} />}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
 export function AddEmployeeModal({ isOpen, onClose, initialTab = 'single' }) {
     const { inviteEmployee, fetchEmployees } = useEmployeeStore();
     const { fetchTeams, teams } = useTeamStore();
@@ -57,7 +133,9 @@ export function AddEmployeeModal({ isOpen, onClose, initialTab = 'single' }) {
         role: 'EMPLOYEE',
         password: '',
         hourlyRate: '',
-        status: 'INVITED'
+        status: 'INVITED',
+        shiftStartTime: '',
+        shiftEndTime: ''
     });
 
     // Batch Employees Form
@@ -168,6 +246,11 @@ export function AddEmployeeModal({ isOpen, onClose, initialTab = 'single' }) {
 
             if (hasPassword) {
                 payload.password = singleForm.password.trim();
+            }
+
+            if (singleForm.shiftStartTime && singleForm.shiftEndTime) {
+                payload.shiftStartTime = singleForm.shiftStartTime;
+                payload.shiftEndTime = singleForm.shiftEndTime;
             }
 
             const res = await inviteEmployee(payload);
@@ -578,6 +661,28 @@ export function AddEmployeeModal({ isOpen, onClose, initialTab = 'single' }) {
                                         <p className="text-[10px] text-slate-400 px-1">
                                             When set, creates a direct web & desktop agent login account in database immediately.
                                         </p>
+                                    </div>
+
+                                    {/* Shift Schedule (Optional) */}
+                                    <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                        <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 px-1 block">
+                                            Assign Shift Schedule (Optional)
+                                        </label>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            {[
+                                                { label: 'Start Time', field: 'shiftStartTime' },
+                                                { label: 'End Time', field: 'shiftEndTime' }
+                                            ].map(({ label, field }) => (
+                                                <div key={field}>
+                                                    <span className="text-[10px] font-bold text-slate-400 px-1 block mb-1">{label}</span>
+                                                    <CompactTimeDropdown
+                                                        value={singleForm[field] || ''}
+                                                        onChange={(val) => setSingleForm({ ...singleForm, [field]: val })}
+                                                        placeholder={`Select ${label}`}
+                                                    />
+                                                </div>
+                                            ))}
+                                        </div>
                                     </div>
 
                                     <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">

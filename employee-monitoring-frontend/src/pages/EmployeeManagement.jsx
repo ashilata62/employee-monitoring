@@ -43,6 +43,81 @@ import { twMerge } from 'tailwind-merge';
 
 const cn = (...inputs) => twMerge(clsx(inputs));
 
+const TIME_SLOTS = Array.from({ length: 96 }, (_, i) => {
+    const totalMins = i * 15;
+    const h24 = Math.floor(totalMins / 60);
+    const m = totalMins % 60;
+    const period = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 || 12;
+    const value = `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    const label = `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${period}`;
+    return { value, label };
+});
+
+const format24To12Label = (val) => {
+    if (!val || !val.includes(':')) return '';
+    const [hStr, mStr] = val.split(':');
+    const h24 = parseInt(hStr, 10);
+    if (isNaN(h24)) return val;
+    const period = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 || 12;
+    return `${String(h12).padStart(2, '0')}:${(mStr || '00').slice(0, 2).padStart(2, '0')} ${period}`;
+};
+
+function CompactTimeDropdown({ value, onChange, placeholder }) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const handleOutside = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', handleOutside);
+        return () => document.removeEventListener('mousedown', handleOutside);
+    }, [open]);
+
+    const displayLabel = value ? format24To12Label(value) : placeholder;
+
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E5DED2] dark:border-[#384232] bg-[#F5F1E9] dark:bg-[#1E2419] text-xs font-bold text-[#29291F] dark:text-[#F5F1E9] flex items-center justify-between gap-2 outline-none focus:border-[#B9955B] transition-all cursor-pointer"
+            >
+                <span className={value ? '' : 'text-[#777367] font-semibold'}>{displayLabel}</span>
+                <ChevronDown size={14} className={`text-[#777367] transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute left-0 bottom-full mb-1.5 w-full max-h-44 overflow-y-auto rounded-xl border border-[#D6CDBC] dark:border-[#384232] bg-[#FBF9F5] dark:bg-[#252B20] shadow-xl py-1 z-50">
+                    <button
+                        type="button"
+                        onClick={() => { onChange(''); setOpen(false); }}
+                        className="w-full text-left px-3.5 py-1.5 text-xs font-semibold text-[#777367] hover:bg-[#EEE8DD] dark:hover:bg-[#1E2419] cursor-pointer"
+                    >
+                        {placeholder}
+                    </button>
+                    {TIME_SLOTS.map((slot) => (
+                        <button
+                            type="button"
+                            key={slot.value}
+                            onClick={() => { onChange(slot.value); setOpen(false); }}
+                            className={`w-full text-left px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
+                                value === slot.value
+                                    ? 'bg-[#EEE8DD] dark:bg-[#1E2419] text-[#B9955B]'
+                                    : 'text-[#29291F] dark:text-[#F5F1E9] hover:bg-[#EEE8DD] dark:hover:bg-[#1E2419]'
+                            }`}
+                        >
+                            {slot.label}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
 // --- Reusable Modal Component ---
 const Modal = ({ isOpen, onClose, title, subtitle, children, maxWidth = "max-w-md" }) => {
     if (!isOpen) return null;
@@ -237,7 +312,9 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
         location: '',
         hourlyRate: 0,
         status: '',
-        password: ''
+        password: '',
+        shiftStartTime: '',
+        shiftEndTime: ''
     });
 
     useEffect(() => {
@@ -275,7 +352,9 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
                 location: initialLocation,
                 hourlyRate: employee.hourlyRate || 0,
                 status: normalizedStatus,
-                password: ''
+                password: '',
+                shiftStartTime: employee.shiftStartTime || '',
+                shiftEndTime: employee.shiftEndTime || ''
             });
         }
     }, [employee, isOpen]);
@@ -441,6 +520,26 @@ const EditEmployeeModal = ({ isOpen, onClose, employee, onUpdate }) => {
                         </select>
                     </div>
                 )}
+                <div className="space-y-1.5 pt-1">
+                    <label className="text-[10px] font-bold text-[#777367] dark:text-[#B8B3A7] uppercase tracking-wider px-1 block">
+                        Shift Schedule (Optional)
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {[
+                            { label: 'Start Time', field: 'shiftStartTime' },
+                            { label: 'End Time', field: 'shiftEndTime' }
+                        ].map(({ label, field }) => (
+                            <div key={field}>
+                                <span className="text-[10px] font-semibold text-[#777367] dark:text-[#B8B3A7] px-1 block mb-1">{label}</span>
+                                <CompactTimeDropdown
+                                    value={formData[field] || ''}
+                                    onChange={(val) => setFormData({ ...formData, [field]: val })}
+                                    placeholder={`Select ${label}`}
+                                />
+                            </div>
+                        ))}
+                    </div>
+                </div>
                 <div className="space-y-1.5">
                     <div className="flex items-center justify-between px-1">
                         <label className="text-[10px] font-bold text-[#777367] dark:text-[#B8B3A7] uppercase tracking-wider">
