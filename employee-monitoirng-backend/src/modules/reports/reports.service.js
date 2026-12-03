@@ -647,8 +647,7 @@ const getAdherenceReport = async (organizationId, startDate, endDate, params, op
                     orderBy: { clockIn: 'asc' }
                 },
                 shifts: {
-                    where: { date: { gte: startDate, lte: endDate } },
-                    orderBy: { date: 'asc' }
+                    orderBy: [{ date: 'asc' }, { updatedAt: 'asc' }]
                 },
                 agent: { select: { status: true, lastSeen: true } },
                 liveActivities: {
@@ -659,35 +658,92 @@ const getAdherenceReport = async (organizationId, startDate, endDate, params, op
         }),
         prisma.organization.findUnique({
             where: { id: organizationId },
-            select: { workStartTime: true, workEndTime: true }
+            select: { workStartTime: true, workEndTime: true, timeZone: true }
         })
     ]);
 
     const defaultStart = organization?.workStartTime || '09:00';
     const defaultEnd = organization?.workEndTime || '18:00';
+    const orgTimeZone = organization?.timeZone || null;
     const GRACE_MINUTES = 15;
     const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
+
+    const getTzOffsetMs = (utcMs, timeZone) => {
+        if (timeZone && typeof timeZone === 'string') {
+            const utcMatch = timeZone.match(/UTC\s*([+-])\s*(\d{1,2})(?::(\d{2}))?/i);
+            if (utcMatch) {
+                const sign = utcMatch[1] === '-' ? -1 : 1;
+                const hrs = parseInt(utcMatch[2], 10);
+                const mins = parseInt(utcMatch[3] || '0', 10);
+                return sign * (hrs * 60 + mins) * 60000;
+            }
+            if (timeZone === 'UTC') return 0;
+            try {
+                const parts = new Intl.DateTimeFormat('en-US', {
+                    timeZone,
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    hour12: false
+                }).formatToParts(new Date(utcMs));
+                const map = {};
+                parts.forEach(p => { map[p.type] = p.value; });
+                const h = parseInt(map.hour, 10) % 24;
+                const tzAsUtc = Date.UTC(
+                    parseInt(map.year, 10),
+                    parseInt(map.month, 10) - 1,
+                    parseInt(map.day, 10),
+                    h,
+                    parseInt(map.minute, 10),
+                    parseInt(map.second, 10)
+                );
+                return tzAsUtc - utcMs;
+            } catch {
+                // Fall back to server local offset
+            }
+        }
+        return -new Date(utcMs).getTimezoneOffset() * 60000;
+    };
+
+    const toOrgWallDate = (dateKey, hours, minutes) => {
+        const [y, m, d] = dateKey.split('-').map(n => parseInt(n, 10));
+        const refUtc = Date.UTC(y, m - 1, d, hours, minutes, 0, 0);
+        const offsetMs = getTzOffsetMs(refUtc, orgTimeZone);
+        return new Date(refUtc - offsetMs);
+    };
+
+    const nowMs = Date.now();
+    const todayDateKey = new Date(nowMs + getTzOffsetMs(nowMs, orgTimeZone)).toISOString().slice(0, 10);
 
     const parseShiftWindow = (dateKey, startStr, endStr) => {
         const [sH, sM] = String(startStr || defaultStart).split(':').map(n => parseInt(n, 10) || 0);
         const [eH, eM] = String(endStr || defaultEnd).split(':').map(n => parseInt(n, 10) || 0);
-        const shiftStart = new Date(`${dateKey}T00:00:00`);
-        shiftStart.setHours(sH, sM, 0, 0);
-        const shiftEnd = new Date(`${dateKey}T00:00:00`);
-        shiftEnd.setHours(eH, eM, 0, 0);
+        const shiftStart = toOrgWallDate(dateKey, sH, sM);
+        let shiftEnd = toOrgWallDate(dateKey, eH, eM);
         if (shiftEnd <= shiftStart) {
-            shiftEnd.setDate(shiftEnd.getDate() + 1);
+            shiftEnd = new Date(shiftEnd.getTime() + 86400000);
         }
         const shiftMinutes = Math.max(1, Math.round((shiftEnd.getTime() - shiftStart.getTime()) / 60000));
         return { shiftStart, shiftEnd, shiftMinutes };
     };
 
     const data = employees.map(emp => {
-        const shiftByDate = {};
-        (emp.shifts || []).forEach(s => {
-            const key = new Date(s.date).toISOString().slice(0, 10);
-            shiftByDate[key] = s;
-        });
+        const sortedShifts = (emp.shifts || []).map(s => ({
+            ...s,
+            dateKey: new Date(s.date).toISOString().slice(0, 10)
+        }));
+        const latestStandingShift = sortedShifts.length > 0 ? sortedShifts[sortedShifts.length - 1] : null;
+
+        const getShiftForDate = (dateKey) => {
+            const exact = sortedShifts.filter(s => s.dateKey === dateKey);
+            if (exact.length > 0) return exact[exact.length - 1];
+            const prior = sortedShifts.filter(s => s.dateKey <= dateKey);
+            if (prior.length > 0) return prior[prior.length - 1];
+            return latestStandingShift;
+        };
 
         const attByDate = {};
         (emp.attendance || []).forEach(a => {
@@ -706,13 +762,20 @@ const getAdherenceReport = async (organizationId, startDate, endDate, params, op
             }
         });
 
-        const allDates = Array.from(new Set([...Object.keys(shiftByDate), ...Object.keys(attByDate)]));
+        const rangeShiftDates = sortedShifts
+            .filter(s => {
+                const d = new Date(s.date);
+                return d >= startDate && d <= endDate;
+            })
+            .map(s => s.dateKey);
+
+        const allDates = Array.from(new Set([...rangeShiftDates, ...Object.keys(attByDate)]));
         let totalScheduledMinutes = 0;
         let adheredMinutes = 0;
         let lateCount = 0;
 
         allDates.forEach(dateKey => {
-            const shift = shiftByDate[dateKey];
+            const shift = getShiftForDate(dateKey);
             const { shiftStart, shiftEnd, shiftMinutes } = parseShiftWindow(
                 dateKey,
                 shift?.startTime || defaultStart,
@@ -728,12 +791,19 @@ const getAdherenceReport = async (organizationId, startDate, endDate, params, op
             const graceStartMs = shiftStart.getTime() + GRACE_MINUTES * 60000;
             const graceEndMs = shiftEnd.getTime() - GRACE_MINUTES * 60000;
             const clockInMs = att.earliestClockIn;
-            const clockOutMs = att.hasOpen
-                ? Math.min(Date.now(), shiftEnd.getTime())
-                : (att.latestClockOut || clockInMs);
+            // Within 15-min grace = 0 late; once grace is exceeded, deduct full late minutes from shiftStart
+            const lateMins = clockInMs > graceStartMs
+                ? Math.round((clockInMs - shiftStart.getTime()) / 60000)
+                : 0;
 
-            const lateMins = clockInMs > graceStartMs ? Math.round((clockInMs - graceStartMs) / 60000) : 0;
-            const earlyLeaveMins = clockOutMs < graceEndMs ? Math.round((graceEndMs - clockOutMs) / 60000) : 0;
+            // Evaluate early leave once clocked out (or on past dates if a clockOut exists);
+            // once 15-min grace is exceeded, deduct full early minutes from shiftEnd
+            let earlyLeaveMins = 0;
+            if ((!att.hasOpen || dateKey < todayDateKey) && att.latestClockOut) {
+                earlyLeaveMins = att.latestClockOut < graceEndMs
+                    ? Math.round((shiftEnd.getTime() - att.latestClockOut) / 60000)
+                    : 0;
+            }
             if (lateMins > 0 || earlyLeaveMins > 0) lateCount++;
 
             const missedMins = Math.min(shiftMinutes, lateMins + earlyLeaveMins);
@@ -744,9 +814,8 @@ const getAdherenceReport = async (organizationId, startDate, endDate, params, op
             ? Math.max(0, Math.min(100, Math.round((adheredMinutes / totalScheduledMinutes) * 100)))
             : 0;
 
-        const latestShift = emp.shifts && emp.shifts.length > 0 ? emp.shifts[emp.shifts.length - 1] : null;
-        const shiftTime = latestShift
-            ? `${latestShift.startTime} - ${latestShift.endTime}`
+        const shiftTime = latestStandingShift
+            ? `${latestStandingShift.startTime} - ${latestStandingShift.endTime}`
             : `${defaultStart} - ${defaultEnd}`;
 
         const lastSeen = emp.agent?.lastSeen ? new Date(emp.agent.lastSeen) : null;

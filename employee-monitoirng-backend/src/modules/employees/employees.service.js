@@ -1,3 +1,4 @@
+
 const prisma = require('../../config/db');
 const bcrypt = require('bcrypt');
 
@@ -100,7 +101,7 @@ const getEmployees = async (organizationId, filter = {}) => {
                 take: 1
             },
             shifts: {
-                orderBy: { date: 'desc' },
+                orderBy: [{ date: 'desc' }, { updatedAt: 'desc' }],
                 take: 1
             }
         },
@@ -245,6 +246,10 @@ const getEmployeeById = async (id) => {
         include: {
             team: true,
             workZone: true,
+            shifts: {
+                orderBy: [{ date: 'desc' }, { updatedAt: 'desc' }],
+                take: 1
+            },
             user: {
                 select: {
                     id: true,
@@ -256,20 +261,12 @@ const getEmployeeById = async (id) => {
     });
 };
 
-const upsertEmployeeShift = async (employeeId, organizationId, shiftStartTime, shiftEndTime, shiftDate) => {
+const upsertEmployeeShift = async (employeeId, organizationId, shiftStartTime, shiftEndTime) => {
     if (!shiftStartTime || !shiftEndTime) return;
-    const baseDate = shiftDate ? new Date(`${String(shiftDate).slice(0, 10)}T12:00:00`) : new Date();
-    if (isNaN(baseDate.getTime())) return;
-    const dayStart = new Date(baseDate);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(baseDate);
-    dayEnd.setHours(23, 59, 59, 999);
 
     const existingShift = await prisma.shift.findFirst({
-        where: {
-            employeeId,
-            date: { gte: dayStart, lte: dayEnd }
-        }
+        where: { employeeId },
+        orderBy: [{ date: 'desc' }, { updatedAt: 'desc' }]
     });
 
     if (existingShift) {
@@ -278,13 +275,14 @@ const upsertEmployeeShift = async (employeeId, organizationId, shiftStartTime, s
             data: { startTime: shiftStartTime, endTime: shiftEndTime }
         });
     } else {
+        const now = new Date();
         await prisma.shift.create({
             data: {
                 employeeId,
                 organizationId,
                 startTime: shiftStartTime,
                 endTime: shiftEndTime,
-                date: new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), 12, 0, 0)
+                date: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0)
             }
         });
     }
@@ -383,7 +381,7 @@ const inviteEmployee = async (data) => {
     }
 
     if (data.shiftStartTime && data.shiftEndTime) {
-        await upsertEmployeeShift(employee.id, employee.organizationId, data.shiftStartTime, data.shiftEndTime, data.shiftDate).catch(() => {});
+        await upsertEmployeeShift(employee.id, employee.organizationId, data.shiftStartTime, data.shiftEndTime);
     }
 
     return employee;
@@ -445,7 +443,7 @@ const updateEmployee = async (id, data) => {
     });
 
     if (employeeData.shiftStartTime && employeeData.shiftEndTime) {
-        await upsertEmployeeShift(employee.id, employee.organizationId, employeeData.shiftStartTime, employeeData.shiftEndTime, employeeData.shiftDate).catch(() => {});
+        await upsertEmployeeShift(employee.id, employee.organizationId, employeeData.shiftStartTime, employeeData.shiftEndTime);
     }
 
     // Keep linked User name, email and role in sync with Employee

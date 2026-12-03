@@ -203,6 +203,8 @@ const updateEmployee = async (req, res, next) => {
             workMode,
             status: employee.status.toLowerCase(),
             accountStatus: employee.status.toLowerCase(),
+            shiftStartTime: employee.shifts?.[0]?.startTime || '',
+            shiftEndTime: employee.shifts?.[0]?.endTime || '',
             avatar: employee.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(employee.fullName)}&background=random`
         };
 

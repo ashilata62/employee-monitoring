@@ -32,6 +32,23 @@ const toYMD = (d) => {
     return `${y}-${m}-${day}`;
 };
 
+const formatShiftRange12h = (shiftRange) => {
+    if (!shiftRange || typeof shiftRange !== 'string') return shiftRange;
+    const formatOne = (t) => {
+        const trimmed = t.trim();
+        if (!trimmed.includes(':')) return trimmed;
+        const [hStr, mStr] = trimmed.split(':');
+        const h24 = parseInt(hStr, 10);
+        if (Number.isNaN(h24)) return trimmed;
+        const period = h24 >= 12 ? 'PM' : 'AM';
+        const h12 = h24 % 12 || 12;
+        return `${String(h12).padStart(2, '0')}:${(mStr || '00').slice(0, 2).padStart(2, '0')} ${period}`;
+    };
+    const parts = shiftRange.split('-');
+    if (parts.length !== 2) return shiftRange;
+    return `${formatOne(parts[0])} - ${formatOne(parts[1])}`;
+};
+
 // ─── Fixed-position Calendar Popover ────────────────────────────────────────
 // Removed in favor of ReportsCalendar
 
@@ -152,6 +169,7 @@ export function ScheduleAdherence() {
                         data={data}
                         columns={[
                             { header: 'Employee Name', key: 'employee' },
+                            { header: 'Shift', key: 'shiftTime', formatter: (val) => formatShiftRange12h(val) || '-' },
                             { header: 'Online Status', key: 'isOnline', formatter: (val) => val ? 'Online' : 'Offline' },
                             { header: 'Current Application', key: 'currentApp', formatter: (val) => val || 'None' },
                             { header: 'Adherence Rating', key: 'status' },
@@ -184,14 +202,14 @@ export function ScheduleAdherence() {
                             </div>
                         ) : (
                             data.map((item) => (
-                            <div key={item.id || item.employee} className="flex items-center justify-between px-5 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                                <div className="flex items-center gap-3.5">
-                                    <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${item.isOnline ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30' : 'bg-slate-50 text-slate-400 dark:bg-slate-800 dark:text-slate-500'}`}>
+                            <div key={item.id || item.employee} className="grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_180px_110px] items-center gap-4 px-5 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                                <div className="flex items-center gap-3.5 min-w-0">
+                                    <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${item.isOnline ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30' : 'bg-slate-50 text-slate-400 dark:bg-slate-800 dark:text-slate-500'}`}>
                                         <User size={18} />
                                     </div>
-                                    <div>
+                                    <div className="min-w-0">
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <p className="text-sm font-bold text-slate-900 dark:text-white">{item.employee}</p>
+                                            <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{item.employee}</p>
                                             {item.isOnline && (
                                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest bg-emerald-50 text-emerald-600 border border-emerald-100">
                                                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -203,24 +221,27 @@ export function ScheduleAdherence() {
                                             <div className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border ${item.status === 'No Attendance' ? 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700' : item.adherence >= 90 ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : item.adherence >= 80 ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-rose-50 text-rose-600 border-rose-100'}`}>
                                                 {item.status}
                                             </div>
-                                            <span className="text-[11px] font-semibold text-slate-400">
-                                                {item.shiftTime ? `Shift: ${item.shiftTime} (±${item.graceMinutes || 15}m)` : 'Shift Adherence'}
-                                            </span>
                                             {item.isOnline && item.currentApp && (
                                                 <span className="text-[11px] font-semibold text-primary-600">· Working on {item.currentApp}</span>
                                             )}
                                         </div>
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-4">
+                                <div className="hidden sm:block text-left">
+                                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-300 dark:text-slate-500 mb-0.5">Shift</p>
+                                    <p className="text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
+                                        {item.shiftTime ? formatShiftRange12h(item.shiftTime) : '—'}
+                                    </p>
+                                </div>
+                                <div className="flex items-center justify-end gap-3.5 w-[110px]">
                                     <div className="hidden sm:block text-right">
                                         <p className="text-[9px] font-black uppercase tracking-widest text-slate-300 mb-0.5">Score</p>
-                                        <div className="flex items-center gap-1">
-                                            {item.adherence >= 90 ? <CheckCircle2 size={14} className="text-emerald-500" /> : item.adherence >= 80 ? <MinusCircle size={14} className="text-amber-500" /> : <AlertCircle size={14} className="text-rose-500" />}
-                                            <span className={`text-base font-black ${item.adherence >= 90 ? 'text-emerald-600' : item.adherence >= 80 ? 'text-amber-600' : 'text-rose-600'}`}>{item.adherence}%</span>
+                                        <div className="flex items-center justify-end gap-1">
+                                            {item.adherence >= 90 ? <CheckCircle2 size={14} className="text-emerald-500 shrink-0" /> : item.adherence >= 80 ? <MinusCircle size={14} className="text-amber-500 shrink-0" /> : <AlertCircle size={14} className="text-rose-500 shrink-0" />}
+                                            <span className={`text-base font-black tabular-nums ${item.adherence >= 90 ? 'text-emerald-600' : item.adherence >= 80 ? 'text-amber-600' : 'text-rose-600'}`}>{item.adherence}%</span>
                                         </div>
                                     </div>
-                                    <div className="h-9 w-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                    <div className="h-9 w-1.5 shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                                         <div className={`h-full rounded-full transition-all duration-1000 ${item.adherence >= 90 ? 'bg-emerald-500' : item.adherence >= 80 ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ height: `${item.adherence}%`, marginTop: `${100 - item.adherence}%` }} />
                                     </div>
                                 </div>
