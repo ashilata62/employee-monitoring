@@ -8,8 +8,28 @@ export const getErrorMessage = (error) => {
     if (typeof error === 'string') return error;
 
     // 2. Extract backend custom message (Highest Priority)
-    const backendMessage = error.response?.data?.message || error.response?.data?.error;
-    if (backendMessage) return backendMessage;
+    const rawBackendMessage = error.response?.data?.message || error.response?.data?.error;
+    if (rawBackendMessage) {
+        // Parse JSON-encoded Zod validation error arrays into clean human-readable messages
+        if (typeof rawBackendMessage === 'string' && rawBackendMessage.trim().startsWith('[')) {
+            try {
+                const parsed = JSON.parse(rawBackendMessage);
+                if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.message) {
+                    return parsed.map(item => item.message).filter(Boolean).join('. ');
+                }
+            } catch {
+                // Not valid JSON, fall through to raw string
+            }
+        }
+        if (Array.isArray(rawBackendMessage) && rawBackendMessage.length > 0) {
+            const formatted = rawBackendMessage
+                .map(item => (typeof item === 'string' ? item : item?.message))
+                .filter(Boolean)
+                .join('. ');
+            if (formatted) return formatted;
+        }
+        return rawBackendMessage;
+    }
 
     // 3. Handle Axios specific errors
     if (error.code === 'ERR_NETWORK') {

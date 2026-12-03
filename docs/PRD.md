@@ -47,6 +47,7 @@ InsightPool is a multi-tenant B2B Employee Monitoring, Time Tracking, and Workfo
 | Feature | Current State in Code |
 |---|---|
 | **Batch Payroll Execution** | `Payroll.jsx` (`handleRunPayroll`) simulates batch run client-side via `setTimeout` (`2000ms`) and a hardcoded `$142,500` toast; backend `/api/payroll/records` & `/summary` + CSV/Invoices work, but batch payroll run is not wired to a backend execution endpoint. |
+| **Time Off / Leave Management** | Backend `TimeOff` model & `/api/attendance/time-off` endpoints exist, and `AddTimeOffModal.jsx` exists, but it is not rendered in `TimeAndAttendance.jsx` and has no employee self-apply or `PENDING`/`APPROVED`/`REJECTED` approval workflow yet. |
 | **External Integrations (Jira, ClickUp, GitHub, GitLab)** | `src/modules/integrations/integrations.routes.js` & `connectors/*` exist in backend, and `src/pages/settings/integrations/*` exist in frontend, **but neither is mounted** in `src/routes/index.js` or `src/App.jsx`. (Separate `/api/webhooks/ingress/:provider` and `/api/payroll/integrations/*` are mounted.) |
 | **API Tokens UI** | `src/pages/settings/ApiTokens.jsx` (`useApiTokenStore`) exists but is not routed in `App.jsx` and has no backend API token persistence module. |
 | **Settings Discoverability** | ~15 routed `/admin/settings/*` pages (Tracking, Privacy, Security/SAML, Billing, Utilization, Alerts, User Management, Email Reports, Manual Time) exist in `App.jsx` but are not linked from the `Settings.jsx` hub (which only links 4 cards). |
