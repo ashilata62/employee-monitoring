@@ -39,7 +39,7 @@
 - **WebRTC Live Screen Flow (View-Only, Zero Disk Persistence):**
   1. Admin/Manager emits `live:request` `{ targetEmployeeId }` (`ADMIN`/`MANAGER` checked on server).
   2. Server forwards `live:request` `{ requesterId }` to `employee_<targetEmployeeId>`.
-  3. Electron Agent (`desktopCapturer`) or `WebTrackerAgent` (`getDisplayMedia`) captures screen, creates `RTCPeerConnection` (`stun:stun.l.google.com:19302`), and emits `live:offer`.
+  3. Electron Agent (`desktopCapturer` @ `10 fps`, `700 kbps` maxBitrate, `contentHint: 'detail'`) or `WebTrackerAgent` (`getDisplayMedia`) captures screen, creates `RTCPeerConnection` (`stun:stun.l.google.com:19302`), and emits `live:offer` with ICE candidate buffering.
   4. Admin/Manager responds with `live:answer` and both exchange `live:candidate` ICE candidates.
   5. Ending or closing emits `live:stop` to tear down peer connections and tracks.
 

@@ -739,6 +739,8 @@
             let livePc = null;
             let liveStream = null;
             let liveRequesterId = null;
+            let pendingCandidates = [];
+            let remoteDescSet = false;
 
             function cleanupLiveStream() {
                 if (livePc) {
@@ -750,6 +752,8 @@
                     liveStream = null;
                 }
                 liveRequesterId = null;
+                pendingCandidates = [];
+                remoteDescSet = false;
             }
 
             window.electronAPI.onLiveStartStream(async ({ requesterId, sourceId }) => {
@@ -764,7 +768,7 @@
                                 chromeMediaSourceId: sourceId,
                                 maxWidth: 1280,
                                 maxHeight: 720,
-                                maxFrameRate: 15
+                                maxFrameRate: 10
                             }
                         }
                     });
@@ -772,7 +776,22 @@
                     livePc = new RTCPeerConnection({
                         iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
                     });
-                    liveStream.getTracks().forEach(track => livePc.addTrack(track, liveStream));
+
+                    for (const track of liveStream.getTracks()) {
+                        try { track.contentHint = 'detail'; } catch (e) {}
+                        const sender = livePc.addTrack(track, liveStream);
+                        if (track.kind === 'video' && sender?.getParameters && sender?.setParameters) {
+                            try {
+                                const params = sender.getParameters();
+                                if (!params.encodings || params.encodings.length === 0) {
+                                    params.encodings = [{}];
+                                }
+                                params.encodings[0].maxBitrate = 700000;
+                                params.encodings[0].maxFramerate = 10;
+                                await sender.setParameters(params);
+                            } catch (e) {}
+                        }
+                    }
 
                     livePc.onicecandidate = (event) => {
                         if (event.candidate && liveRequesterId) {
@@ -780,6 +799,12 @@
                                 targetId: liveRequesterId,
                                 candidate: event.candidate.toJSON ? event.candidate.toJSON() : event.candidate
                             });
+                        }
+                    };
+
+                    livePc.oniceconnectionstatechange = () => {
+                        if (livePc && (livePc.iceConnectionState === 'failed' || livePc.iceConnectionState === 'closed')) {
+                            cleanupLiveStream();
                         }
                     };
 
@@ -799,6 +824,11 @@
                 if (livePc && answer) {
                     try {
                         await livePc.setRemoteDescription(new RTCSessionDescription(answer));
+                        remoteDescSet = true;
+                        while (pendingCandidates.length > 0) {
+                            const c = pendingCandidates.shift();
+                            try { await livePc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {}
+                        }
                     } catch (err) {
                         console.error('[LiveScreen] Answer failed:', err);
                     }
@@ -807,6 +837,10 @@
 
             window.electronAPI.onLiveCandidate(async ({ candidate }) => {
                 if (livePc && candidate) {
+                    if (!remoteDescSet) {
+                        pendingCandidates.push(candidate);
+                        return;
+                    }
                     try {
                         await livePc.addIceCandidate(new RTCIceCandidate(candidate));
                     } catch (err) {

@@ -32,7 +32,7 @@ Root health & download redirects: `GET /api/health`, `GET /setup-agent`, `/downl
 
 ### 4. Desktop Agent (`/api/agent`)
 - **Public:** `GET /download`, `GET /version`, `GET /health`, `POST /register`, `GET /check-device/:deviceId`, `POST /heartbeat`, `POST /activity`, `POST /idle-activity`, `POST /idle-response`
-- **Combined Auth (`combinedAuth`):** `GET /idle-sessions/:employeeId`, `GET /activity-summary/:employeeId`, `POST /stop-tracking`, `GET /status`, `GET /status/:employeeId`, `GET /projects`
+- **Combined Auth (`combinedAuth`):** `GET /idle-sessions/:employeeId`, `GET /activity-summary/:employeeId` (`?range=today|7d`, returns `appBreakdown` & `windowBreakdown`), `POST /stop-tracking`, `GET /status`, `GET /status/:employeeId`, `GET /projects`
 - **Admin/Manager (`authMiddleware` + `roleMiddleware(['ADMIN','MANAGER'])`):** `GET /list`, `PATCH /status/:id`, `PATCH /:id`, `DELETE /:id`
 
 ### 5. Attendance, Timesheets, Projects & Tasks

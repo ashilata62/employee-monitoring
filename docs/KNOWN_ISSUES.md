@@ -18,11 +18,13 @@ All items below are directly verified from source inspection (no speculative iss
 4. **Unused `PublicRoute` (`src/App.jsx`):** Imported from `ProtectedRoute.jsx` but not wrapping `/login`, `/setup-password`, or `/setup-agent`.
 5. **Commented Compliance Nav (`src/components/Sidebar.jsx`):** `Compliance` sidebar link is commented out even though routes are active in `App.jsx`.
 6. **Mapbox Placeholder (`src/pages/LocationTracking.jsx`):** Contains a static Mapbox URL using `mock_token`.
+7. **Unwired Time-Off / Leave Modal (`src/pages/TimeAndAttendance.jsx`):** `AddTimeOffModal.jsx` is imported and state is declared, but the button and modal are not rendered in JSX; `TimeOff` model has no `PENDING`/`APPROVED`/`REJECTED` approval workflow yet.
 
 ## 3. Desktop Agent (`agent-source/`) Gaps
 1. **Tray Idle Status Property Bug (`agent-source/main.js`):** `updateTrayMenu()` reads `idleState.isIdle`, which is undefined (`idleState` tracks `currentStatus`).
 2. **Dead IPC Channels (`main.js` / `preload.js` / `index.html`):** Renderer listens for `status-updated` and `invite-loaded`, which `main.js` never emits; `request-location` and `check-screen-permission` return stubbed success/`true`.
 3. **No Offline Telemetry Queue:** Failed HTTP telemetry calls (`sendHeartbeat`, `sendActivityLog`) log warnings without persistent retry queuing.
+4. **Localhost Ignored by `prebuild.js`:** `agent-source/prebuild.js` ignores `API_PUBLIC_URL` containing `localhost` and writes the Railway production URL to `server-config.json`, so local `.exe` builds report to Railway unless `API_URL` is overridden.
 
 ## 4. Testing & Tooling Gaps
 1. **Empty Security Test File:** `employee-monitoirng-backend/tests/phase1.security.test.js` is `0` bytes; backend `package.json` has no `test` script or test runner.

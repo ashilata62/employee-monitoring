@@ -95,9 +95,10 @@ const LiveScreenTab = memo(({ employees = [], initialEmployeeId = '', socket }) 
   );
 
   const isOnline = selectedEmployee?.status === 'online' || selectedEmployee?.status === 'idle';
+  const selectedEmployeeId = selectedEmployee?.id;
 
   useEffect(() => {
-    if (!socket || !selectedEmployee) {
+    if (!socket || !selectedEmployeeId) {
       setStreamStatus('IDLE');
       return;
     }
@@ -111,6 +112,8 @@ const LiveScreenTab = memo(({ employees = [], initialEmployeeId = '', socket }) 
     setStreamStatus('CONNECTING');
     let isEstablished = false;
     let senderSocketId = null;
+    let remoteDescSet = false;
+    const pendingCandidates = [];
 
     const pc = new RTCPeerConnection({
       iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
@@ -129,21 +132,40 @@ const LiveScreenTab = memo(({ employees = [], initialEmployeeId = '', socket }) 
       setStreamStatus('LIVE');
     };
 
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        setStreamStatus('LIVE');
+      } else if (pc.iceConnectionState === 'disconnected') {
+        setStreamStatus('CONNECTING');
+      } else if (pc.iceConnectionState === 'failed') {
+        setStreamStatus('UNAVAILABLE');
+      }
+    };
+
     const handleOffer = async ({ employeeId, offer, fromId }) => {
-      if (String(employeeId) !== String(selectedEmployee.id)) return;
+      if (String(employeeId) !== String(selectedEmployeeId)) return;
       senderSocketId = fromId;
       try {
         await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        remoteDescSet = true;
+        while (pendingCandidates.length > 0) {
+          const c = pendingCandidates.shift();
+          try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {}
+        }
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
-        socket.emit('live:answer', { employeeId: selectedEmployee.id, answer, targetId: fromId });
+        socket.emit('live:answer', { employeeId: selectedEmployeeId, answer, targetId: fromId });
       } catch (err) {
         console.error('[LiveScreenTab] Offer handling failed:', err);
       }
     };
 
     const handleCandidate = async ({ employeeId, candidate }) => {
-      if (employeeId && String(employeeId) !== String(selectedEmployee.id)) return;
+      if (employeeId && String(employeeId) !== String(selectedEmployeeId)) return;
+      if (!remoteDescSet) {
+        pendingCandidates.push(candidate);
+        return;
+      }
       try {
         await pc.addIceCandidate(new RTCIceCandidate(candidate));
       } catch (err) {
@@ -156,24 +178,24 @@ const LiveScreenTab = memo(({ employees = [], initialEmployeeId = '', socket }) 
         socket.emit('live:candidate', {
           targetId: senderSocketId,
           candidate: event.candidate,
-          forEmployeeId: selectedEmployee.id
+          forEmployeeId: selectedEmployeeId
         });
       }
     };
 
     socket.on('live:offer', handleOffer);
     socket.on('live:candidate', handleCandidate);
-    socket.emit('live:request', { employeeId: selectedEmployee.id });
+    socket.emit('live:request', { employeeId: selectedEmployeeId });
 
     return () => {
       clearTimeout(timeout);
       socket.off('live:offer', handleOffer);
       socket.off('live:candidate', handleCandidate);
-      socket.emit('live:stop', { employeeId: selectedEmployee.id });
+      socket.emit('live:stop', { employeeId: selectedEmployeeId });
       pc.close();
       if (videoRef.current) videoRef.current.srcObject = null;
     };
-  }, [socket, selectedEmployee, isOnline, reconnectTick]);
+  }, [socket, selectedEmployeeId, isOnline, reconnectTick]);
 
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
@@ -280,9 +302,10 @@ const LiveStreamModal = memo(({ isOpen, onClose, employee, socket }) => {
   }, [employee, contextEmployees]);
 
   const [status, setStatus] = useState(isEmployeeOnline ? 'LIVE' : 'OFFLINE');
+  const targetEmployeeId = employee?.id;
 
   useEffect(() => {
-    if (!isOpen || !socket || !employee) return;
+    if (!isOpen || !socket || !targetEmployeeId) return;
 
     // Set initial status based on online state
     if (!isEmployeeOnline) {
@@ -292,11 +315,13 @@ const LiveStreamModal = memo(({ isOpen, onClose, employee, socket }) => {
     }
 
     let isEstablished = false;
+    let remoteDescSet = false;
+    const pendingCandidates = [];
     const timeout = setTimeout(() => {
       if (!isEstablished) setStatus('Offline or Not Sharing');
     }, 15000);
 
-    console.log('[WebRTC] Starting receiver for:', employee.name);
+    console.log('[WebRTC] Starting receiver for:', employee?.name);
     const pc = new RTCPeerConnection({
       iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
     });
@@ -313,11 +338,16 @@ const LiveStreamModal = memo(({ isOpen, onClose, employee, socket }) => {
     };
 
     const handleOffer = async ({ employeeId, offer, fromId }) => {
-      if (employeeId !== employee.id) return;
+      if (employeeId !== targetEmployeeId) return;
       console.log('[WebRTC] Received offer from:', fromId);
       senderSocketIdRef.current = fromId;
       try {
         await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        remoteDescSet = true;
+        while (pendingCandidates.length > 0) {
+          const c = pendingCandidates.shift();
+          try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {}
+        }
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         socket.emit('live:answer', { employeeId, answer, targetId: fromId });
@@ -327,7 +357,11 @@ const LiveStreamModal = memo(({ isOpen, onClose, employee, socket }) => {
     };
 
     const handleCandidate = async ({ employeeId, candidate }) => {
-      if (employeeId !== employee.id) return;
+      if (employeeId !== targetEmployeeId) return;
+      if (!remoteDescSet) {
+        pendingCandidates.push(candidate);
+        return;
+      }
       try {
         await pc.addIceCandidate(new RTCIceCandidate(candidate));
       } catch (err) {
@@ -340,7 +374,7 @@ const LiveStreamModal = memo(({ isOpen, onClose, employee, socket }) => {
         socket.emit('live:candidate', {
           targetId: senderSocketIdRef.current,
           candidate: event.candidate,
-          forEmployeeId: employee.id
+          forEmployeeId: targetEmployeeId
         });
       }
     };
@@ -349,17 +383,17 @@ const LiveStreamModal = memo(({ isOpen, onClose, employee, socket }) => {
     socket.on('live:candidate', handleCandidate);
 
     // Initial request
-    socket.emit('live:request', { employeeId: employee.id });
+    socket.emit('live:request', { employeeId: targetEmployeeId });
 
     return () => {
       clearTimeout(timeout);
       socket.off('live:offer', handleOffer);
       socket.off('live:candidate', handleCandidate);
-      socket.emit('live:stop', { employeeId: employee.id });
+      socket.emit('live:stop', { employeeId: targetEmployeeId });
       pc.close();
       pcRef.current = null;
     };
-  }, [isOpen, socket, employee, isEmployeeOnline]);
+  }, [isOpen, socket, targetEmployeeId, isEmployeeOnline]);
 
   if (!isOpen) return null;
 
