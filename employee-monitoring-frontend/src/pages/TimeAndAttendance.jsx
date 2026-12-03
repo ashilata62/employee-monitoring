@@ -809,6 +809,8 @@ export function TimeAndAttendance() {
                                     accuracy: selectedLocationRow.clockInLocationAccuracy,
                                     capturedAt: selectedLocationRow.clockInLocationAt,
                                     status: selectedLocationRow.clockInLocationStatus,
+                                    geofenceStatus: selectedLocationRow.clockInGeofenceStatus,
+                                    distanceMeters: selectedLocationRow.clockInDistanceMeters,
                                 },
                                 {
                                     label: 'Clock Out Location',
@@ -859,6 +861,13 @@ export function TimeAndAttendance() {
                                                     ? `±${Math.round(Number(point.accuracy))} m${Number(point.accuracy) > 100 ? ' (Approximate)' : ''}`
                                                     : 'Not reported'}
                                             </div>
+                                            {point.geofenceStatus && (
+                                                <div>
+                                                    <span className="font-semibold">Office Geofence:</span>{' '}
+                                                    {point.geofenceStatus}
+                                                    {point.distanceMeters != null ? ` (${Math.round(Number(point.distanceMeters))} m from office)` : ''}
+                                                </div>
+                                            )}
                                             {point.capturedAt && (
                                                 <div>
                                                     <span className="font-semibold">Captured At:</span>{' '}

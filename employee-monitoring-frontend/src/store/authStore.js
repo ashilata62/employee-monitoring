@@ -4,6 +4,8 @@ import authService from '../services/authService';
 import { toast } from '../utils/toastManager';
 import { broadcastStaffStatus } from '../utils/staffSync';
 
+let clockInInFlight = false;
+
 export const useAuthStore = create(
     persist(
         (set, get) => ({
@@ -95,6 +97,10 @@ export const useAuthStore = create(
 
             // Attendance Actions
             clockIn: async () => {
+                if (clockInInFlight) {
+                    return { success: false, inFlight: true };
+                }
+                clockInInFlight = true;
                 const { default: attendanceService } = await import('../services/attendanceService');
                 const empId = get().user?.employeeId || get().user?.employee?.id || get().user?.id;
                 try {
@@ -134,54 +140,34 @@ export const useAuthStore = create(
                     }
                     return response;
                 } catch (error) {
+                    const errCode = error.response?.data?.code;
                     const errMsg = error.response?.data?.message || error.message || '';
-                    if (errMsg.toLowerCase().includes('already clocked in')) {
-                        // User has an existing active session in DB: use real clockIn from backend error data or /auth/me
-                        let existingAttendance = error.response?.data?.data || (get().activeAttendance?.clockIn ? get().activeAttendance : null);
-                        if (!existingAttendance?.clockIn) {
-                            try {
-                                const { default: authService } = await import('../services/authService');
-                                const meRes = await authService.getCurrentUser();
-                                const meUser = meRes?.data?.user || meRes?.user || meRes?.data;
-                                if (meUser?.activeAttendance?.clockIn) {
-                                    existingAttendance = meUser.activeAttendance;
-                                }
-                            } catch { /* fallback below */ }
-                        }
-                        if (!existingAttendance?.clockIn) {
-                            existingAttendance = {
-                                clockIn: new Date().toISOString(),
-                                openBreak: null,
-                                totalBreakSeconds: 0
-                            };
-                        }
-                        set({
-                            activeAttendance: existingAttendance,
-                            isClockedIn: true,
-                            isOnBreak: false,
-                            isIdlePaused: false,
-                            frozenIdleSeconds: null,
-                            idlePauseStartTime: null
-                        });
-                        if (empId) {
-                            broadcastStaffStatus({
-                                employeeId: empId,
-                                status: 'online',
-                                isIdle: false,
-                                isOnBreak: false,
-                                activeApp: 'Active Work',
-                                currentActivity: 'Active / Logged In'
+                    if (
+                        error.response?.status === 409 ||
+                        errCode === 'ALREADY_CLOCKED_IN_TODAY' ||
+                        errCode === 'ALREADY_CLOCKED_IN' ||
+                        errMsg.toLowerCase().includes('already clocked in')
+                    ) {
+                        const existingAttendance = error.response?.data?.data || (get().isClockedIn ? get().activeAttendance : null);
+                        const isStillOpen = Boolean(existingAttendance && !existingAttendance.clockOut);
+                        if (isStillOpen) {
+                            set({
+                                activeAttendance: get().isClockedIn && get().activeAttendance?.clockIn ? get().activeAttendance : existingAttendance,
+                                isClockedIn: true,
                             });
-                            import('../hooks/useSocket').then(({ getSharedSocket }) => {
-                                const s = getSharedSocket(get().token || localStorage.getItem('token'));
-                                if (s) s.emit('employee:status_override', { status: 'ONLINE' });
-                            }).catch(() => {});
+                        } else {
+                            set({
+                                activeAttendance: null,
+                                isClockedIn: false,
+                            });
                         }
-                        toast.success('Work session resumed');
-                        return { success: true, data: existingAttendance };
+                        toast.warning(errMsg || 'You have already clocked in today. Only one Clock In is allowed per day.');
+                        return { success: false, alreadyClockedIn: true, data: existingAttendance };
                     }
                     toast.error(errMsg || 'Failed to clock in');
                     throw error;
+                } finally {
+                    clockInInFlight = false;
                 }
             },
 

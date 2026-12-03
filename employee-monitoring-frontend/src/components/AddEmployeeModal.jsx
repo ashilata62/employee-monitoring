@@ -36,7 +36,7 @@ export function AddEmployeeModal({ isOpen, onClose, initialTab = 'single' }) {
     const { inviteEmployee, fetchEmployees } = useEmployeeStore();
     const { fetchTeams, teams } = useTeamStore();
     const { user, role } = useAuthStore();
-    const { fetchOrganization, organization } = useOrganizationStore();
+    const { fetchOrganization, organization, offices, fetchOffices } = useOrganizationStore();
     const { toast } = useToast();
 
     // Mode: 'single' | 'batch' | 'agent'
@@ -51,7 +51,8 @@ export function AddEmployeeModal({ isOpen, onClose, initialTab = 'single' }) {
         fullName: '',
         email: '',
         teamId: '',
-        location: 'Office',
+        location: 'Remote',
+        workZoneId: '',
         computerType: 'PERSONAL',
         role: 'EMPLOYEE',
         password: '',
@@ -72,6 +73,7 @@ export function AddEmployeeModal({ isOpen, onClose, initialTab = 'single' }) {
             setInvitedSuccess(null);
             fetchTeams();
             fetchOrganization();
+            fetchOffices();
         }
     }, [isOpen, initialTab]);
 
@@ -149,7 +151,11 @@ export function AddEmployeeModal({ isOpen, onClose, initialTab = 'single' }) {
                 fullName: singleForm.fullName.trim(),
                 email: singleForm.email.trim().toLowerCase(),
                 teamId: singleForm.teamId || teams[0]?.id || null,
-                location: singleForm.location || 'Office',
+                workMode: singleForm.location || 'Remote',
+                location: singleForm.location || 'Remote',
+                workZoneId: (singleForm.location === 'Office' || singleForm.location === 'Branch')
+                    ? (singleForm.workZoneId || null)
+                    : null,
                 computerType: singleForm.computerType || 'PERSONAL',
                 role: singleForm.role || 'EMPLOYEE',
                 status: chosenStatus,
@@ -467,18 +473,45 @@ export function AddEmployeeModal({ isOpen, onClose, initialTab = 'single' }) {
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                         <div className="space-y-1.5">
                                             <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 px-1">
-                                                Work Mode
+                                                Work Location
                                             </label>
                                             <select
                                                 value={singleForm.location}
-                                                onChange={(e) => setSingleForm({ ...singleForm, location: e.target.value })}
+                                                onChange={(e) => {
+                                                    const nextMode = e.target.value;
+                                                    setSingleForm({
+                                                        ...singleForm,
+                                                        location: nextMode,
+                                                        workZoneId: nextMode === 'Remote' ? '' : (singleForm.workZoneId || offices?.[0]?.id || ''),
+                                                    });
+                                                }}
                                                 className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:border-primary-500 transition-all cursor-pointer"
                                             >
-                                                <option value="Office">Office</option>
                                                 <option value="Remote">Remote</option>
-                                                <option value="Hybrid">Hybrid</option>
+                                                <option value="Office">Office</option>
+                                                <option value="Branch">Branch</option>
                                             </select>
                                         </div>
+
+                                        {(singleForm.location === 'Office' || singleForm.location === 'Branch') && (
+                                            <div className="space-y-1.5">
+                                                <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 px-1">
+                                                    Assigned Office / Branch
+                                                </label>
+                                                <select
+                                                    value={singleForm.workZoneId}
+                                                    onChange={(e) => setSingleForm({ ...singleForm, workZoneId: e.target.value })}
+                                                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:border-primary-500 transition-all cursor-pointer"
+                                                >
+                                                    <option value="">Select Office / Branch</option>
+                                                    {(offices || []).map((o) => (
+                                                        <option key={o.id} value={o.id}>
+                                                            {o.name} ({Math.round(o.radius || 100)}m)
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        )}
 
                                         <div className="space-y-1.5">
                                             <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 px-1">
