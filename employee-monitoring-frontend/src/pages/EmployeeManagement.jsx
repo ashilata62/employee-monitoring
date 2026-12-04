@@ -1375,18 +1375,6 @@ export function EmployeeManagement() {
                                 <UserPlus size={15} className="text-[#D3B98D]" />
                                 <span>+ Add Employee Manually</span>
                             </button>
-
-                            {/* 2. Invite / Batch Button */}
-                            <button
-                                onClick={() => {
-                                    setAddModalTab('batch');
-                                    setShowAddModal(true);
-                                }}
-                                className="flex items-center justify-center gap-2 rounded-xl border border-[#E5DED2] dark:border-[#384232] bg-[#FBF9F5] dark:bg-[#252B20] px-4 py-2.5 text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9] hover:bg-[#EEE8DD] transition-all shadow-warm-xs active:scale-95 cursor-pointer"
-                            >
-                                <Users size={15} className="text-[#777367]" />
-                                <span>Invite / Batch</span>
-                            </button>
                         </div>
                     )}
                 </div>

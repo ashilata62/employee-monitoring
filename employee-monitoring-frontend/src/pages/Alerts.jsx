@@ -189,10 +189,11 @@ export function Alerts() {
     }, [alerts, activeTab, filterType, search]);
 
     const unreadCount = alerts.filter(a => !a.read).length;
+    const severitySource = activeTab === 'Logs' ? alerts : alerts.filter(a => !a.read);
     const bySeverity = {
-        critical: alerts.filter(a => a.severity?.toLowerCase() === 'critical').length,
-        warning:  alerts.filter(a => a.severity?.toLowerCase() === 'warning').length,
-        info:     alerts.filter(a => a.severity?.toLowerCase() === 'info').length,
+        critical: severitySource.filter(a => a.severity?.toLowerCase() === 'critical').length,
+        warning:  severitySource.filter(a => a.severity?.toLowerCase() === 'warning').length,
+        info:     severitySource.filter(a => a.severity?.toLowerCase() === 'info').length,
     };
 
     return (

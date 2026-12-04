@@ -40,9 +40,9 @@ export function PeriodComparisonBar({
     const [menuAlignLeft, setMenuAlignLeft] = useState(false);
 
     // Filter states
-    const [selectedEmployee, setSelectedEmployee] = useState('');
     const [selectedTeam, setSelectedTeam] = useState('');
     const [selectedRole, setSelectedRole] = useState('');
+    const [selectedEmployee, setSelectedEmployee] = useState('');
 
     // Attendance session for Manager / Admin
     const { isClockedIn, isOnBreak, clockIn, clockOut, toggleBreak } = useAuthStore();
@@ -196,16 +196,27 @@ export function PeriodComparisonBar({
     };
 
     const handleClearFilter = () => {
-        setSelectedEmployee('');
         setSelectedTeam('');
         setSelectedRole('');
+        setSelectedEmployee('');
         if (onFilterChange) {
             onFilterChange({ employeeId: null, teamId: null, role: null });
         }
         setShowFilterPopover(false);
     };
 
-    const isFilterActive = selectedEmployee || selectedTeam || selectedRole;
+    const filteredEmployeeOptions = employees.filter((emp) => {
+        const empRole = (emp.role || emp.user?.role || '').toUpperCase();
+        if (empRole === 'ADMIN') return false;
+        if (selectedTeam && String(emp.teamId || '') !== String(selectedTeam)) return false;
+        if (selectedRole && empRole !== selectedRole.toUpperCase()) return false;
+        return true;
+    });
+
+    const isFilterActive = Boolean(selectedTeam || selectedRole || selectedEmployee);
+    const activeTeamName = teams.find(t => String(t.id) === String(selectedTeam))?.name;
+    const activeEmpObj = employees.find(e => String(e.id) === String(selectedEmployee));
+    const activeEmpName = activeEmpObj ? (activeEmpObj.fullName || activeEmpObj.name || activeEmpObj.email) : '';
 
     return (
         <div className="space-y-4 mb-6 sm:mb-7">
@@ -369,7 +380,10 @@ export function PeriodComparisonBar({
                                             <label className="text-[10px] font-bold text-[#777367] uppercase tracking-wider">Department / Team</label>
                                             <select
                                                 value={selectedTeam}
-                                                onChange={(e) => setSelectedTeam(e.target.value)}
+                                                onChange={(e) => {
+                                                    setSelectedTeam(e.target.value);
+                                                    setSelectedEmployee('');
+                                                }}
                                                 className="w-full mt-1 p-2 rounded-xl bg-[#EEE8DD]/60 dark:bg-[#1E2419] border border-[#D6CDBC] dark:border-[#384232] text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9]"
                                             >
                                                 <option value="">All Departments</option>
@@ -379,35 +393,43 @@ export function PeriodComparisonBar({
                                             </select>
                                         </div>
 
-                                        <div>
-                                            <label className="text-[10px] font-bold text-[#777367] uppercase tracking-wider">Employee</label>
-                                            <select
-                                                value={selectedEmployee}
-                                                onChange={(e) => setSelectedEmployee(e.target.value)}
-                                                className="w-full mt-1 p-2 rounded-xl bg-[#EEE8DD]/60 dark:bg-[#1E2419] border border-[#D6CDBC] dark:border-[#384232] text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9]"
-                                            >
-                                                <option value="">All Employees</option>
-                                                {employees.map(e => (
-                                                    <option key={e.id} value={e.id}>{e.fullName || e.name || e.email}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-
                                         {role?.toUpperCase() === 'ADMIN' && (
                                             <div>
                                                 <label className="text-[10px] font-bold text-[#777367] uppercase tracking-wider">Role</label>
                                                 <select
                                                     value={selectedRole}
-                                                    onChange={(e) => setSelectedRole(e.target.value)}
+                                                    onChange={(e) => {
+                                                        setSelectedRole(e.target.value);
+                                                        setSelectedEmployee('');
+                                                    }}
                                                     className="w-full mt-1 p-2 rounded-xl bg-[#EEE8DD]/60 dark:bg-[#1E2419] border border-[#D6CDBC] dark:border-[#384232] text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9]"
                                                 >
                                                     <option value="">All Roles</option>
-                                                    <option value="ADMIN">Admin</option>
                                                     <option value="MANAGER">Manager</option>
                                                     <option value="EMPLOYEE">Employee</option>
                                                 </select>
                                             </div>
                                         )}
+
+                                        <div>
+                                            <label className="text-[10px] font-bold text-[#777367] uppercase tracking-wider">
+                                                {selectedRole === 'MANAGER' ? 'Manager' : 'Employee'}
+                                            </label>
+                                            <select
+                                                value={selectedEmployee}
+                                                onChange={(e) => setSelectedEmployee(e.target.value)}
+                                                className="w-full mt-1 p-2 rounded-xl bg-[#EEE8DD]/60 dark:bg-[#1E2419] border border-[#D6CDBC] dark:border-[#384232] text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9]"
+                                            >
+                                                <option value="">
+                                                    {selectedRole === 'MANAGER' ? 'All Managers' : 'All Employees'} ({filteredEmployeeOptions.length})
+                                                </option>
+                                                {filteredEmployeeOptions.map(e => (
+                                                    <option key={e.id} value={e.id}>
+                                                        {e.fullName || e.name || e.email}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
 
                                         <div className="pt-2 flex items-center justify-end gap-2">
                                             <button
@@ -426,6 +448,62 @@ export function PeriodComparisonBar({
                                     </div>
                                 )}
                             </div>
+
+                            {/* Active Filter Chips */}
+                            {isFilterActive && (
+                                <div className="flex flex-wrap items-center gap-2 self-end">
+                                    {selectedTeam && (
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#EEE8DD] dark:bg-[#252B20] border border-[#D6CDBC] dark:border-[#384232] text-[11px] font-semibold text-[#29291F] dark:text-[#F5F1E9]">
+                                            <span>Dept: {activeTeamName || 'Selected'}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedTeam('');
+                                                    setSelectedEmployee('');
+                                                    if (onFilterChange) onFilterChange({ employeeId: null, teamId: null, role: selectedRole || null });
+                                                }}
+                                                className="text-[#A84B4B] hover:opacity-75 font-bold cursor-pointer"
+                                                title="Remove Department filter"
+                                            >
+                                                ×
+                                            </button>
+                                        </span>
+                                    )}
+                                    {selectedRole && (
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#EEE8DD] dark:bg-[#252B20] border border-[#D6CDBC] dark:border-[#384232] text-[11px] font-semibold text-[#29291F] dark:text-[#F5F1E9]">
+                                            <span>Role: {selectedRole === 'MANAGER' ? 'Manager' : 'Employee'}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedRole('');
+                                                    setSelectedEmployee('');
+                                                    if (onFilterChange) onFilterChange({ employeeId: null, teamId: selectedTeam || null, role: null });
+                                                }}
+                                                className="text-[#A84B4B] hover:opacity-75 font-bold cursor-pointer"
+                                                title="Remove Role filter"
+                                            >
+                                                ×
+                                            </button>
+                                        </span>
+                                    )}
+                                    {selectedEmployee && (
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#EEE8DD] dark:bg-[#252B20] border border-[#D6CDBC] dark:border-[#384232] text-[11px] font-semibold text-[#29291F] dark:text-[#F5F1E9]">
+                                            <span>{selectedRole === 'MANAGER' ? 'Manager' : 'Employee'}: {activeEmpName || 'Selected'}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedEmployee('');
+                                                    if (onFilterChange) onFilterChange({ employeeId: null, teamId: selectedTeam || null, role: selectedRole || null });
+                                                }}
+                                                className="text-[#A84B4B] hover:opacity-75 font-bold cursor-pointer"
+                                                title="Remove Employee filter"
+                                            >
+                                                ×
+                                            </button>
+                                        </span>
+                                    )}
+                                </div>
+                            )}
                         </>
                     )}
 

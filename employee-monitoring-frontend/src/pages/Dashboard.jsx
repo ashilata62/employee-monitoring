@@ -678,6 +678,7 @@ export function Dashboard() {
                     dashboardData={dashboardData}
                     startDate={startDate}
                     endDate={endDate}
+                    activeFilter={activeFilter}
                     onDateRangeChange={(start, end) => setDateRange(start, end)}
                     onExport={handleDownload}
                     onRefresh={() => fetchDashboardData(true)}
@@ -721,6 +722,119 @@ export function Dashboard() {
                         productivityBreakdown={stats.productivityBreakdown}
                         onExport={handleDownload}
                     />
+
+                    {/* Role / Department Filtered Staff Details */}
+                    {(activeFilter.role || activeFilter.teamId) && (() => {
+                        const baseList = contextEmployees.length ? contextEmployees : (dashboardData?.employees || []);
+                        const rankingList = [
+                            ...(dashboardData?.rankings?.topProductive || []),
+                            ...(dashboardData?.rankings?.topUnproductive || []),
+                        ];
+                        const rankMap = new Map(rankingList.map(r => [String(r.id), r]));
+                        const teamsMap = new Map((dashboardData?.teams || []).map(t => [String(t.id), t.name]));
+
+                        const filteredStaff = baseList.filter((emp) => {
+                            const empRole = (emp.role || emp.user?.role || '').toUpperCase();
+                            if (empRole === 'ADMIN') return false;
+                            if (activeFilter.role && empRole !== activeFilter.role.toUpperCase()) return false;
+                            if (activeFilter.teamId && String(emp.teamId || '') !== String(activeFilter.teamId)) return false;
+                            return true;
+                        });
+
+                        const roleLabel = activeFilter.role
+                            ? (activeFilter.role.toUpperCase() === 'MANAGER' ? 'Managers' : 'Employees')
+                            : 'Staff';
+
+                        return (
+                            <div className="mt-6 bg-[#EEE8DD] dark:bg-[#252B20] rounded-2xl border border-[#D6CDBC] dark:border-[#384232] shadow-warm-xs overflow-hidden">
+                                <div className="px-6 py-4 border-b border-[#D6CDBC] dark:border-[#384232] bg-[#E5DDCF]/60 dark:bg-[#1E2419] flex items-center justify-between">
+                                    <div>
+                                        <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#29291F] dark:text-[#F5F1E9]">
+                                            Filtered {roleLabel} Details ({filteredStaff.length})
+                                        </h3>
+                                        <p className="text-[11px] text-[#777367] dark:text-[#B8B3A7] mt-0.5">
+                                            Click any member to open their full profile & activity breakdown
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left min-w-[640px]">
+                                        <thead className="bg-[#E5DDCF]/40 dark:bg-[#1E2419]/60 text-[10px] font-bold uppercase tracking-wider text-[#777367] dark:text-[#B8B3A7] border-b border-[#D6CDBC] dark:border-[#384232]">
+                                            <tr>
+                                                <th className="px-6 py-3.5">Name</th>
+                                                <th className="px-6 py-3.5">Role</th>
+                                                <th className="px-6 py-3.5">Department</th>
+                                                <th className="px-6 py-3.5">Status</th>
+                                                <th className="px-6 py-3.5">Tracked Time</th>
+                                                <th className="px-6 py-3.5">Productivity</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#D6CDBC]/50 dark:divide-[#384232]">
+                                            {filteredStaff.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan="6" className="px-6 py-10 text-center text-xs font-medium text-[#777367] dark:text-[#B8B3A7]">
+                                                        No {roleLabel.toLowerCase()} found for the selected filter.
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                filteredStaff.map((emp) => {
+                                                    const rData = rankMap.get(String(emp.id));
+                                                    const empRole = (emp.role || 'EMPLOYEE').toUpperCase();
+                                                    const teamName = typeof emp.team === 'object'
+                                                        ? (emp.team?.name || 'No Team')
+                                                        : (emp.team || teamsMap.get(String(emp.teamId)) || 'No Team');
+                                                    const empStatus = (emp.status || 'OFFLINE').toUpperCase();
+
+                                                    return (
+                                                        <tr
+                                                            key={emp.id}
+                                                            onClick={() => navigate(`/${(role || 'admin').toLowerCase()}/employees/${emp.id}`)}
+                                                            className="bg-[#F5F1E9] dark:bg-[#1E2419] hover:bg-[#EAE2D3] dark:hover:bg-[#252B20] transition-colors cursor-pointer"
+                                                        >
+                                                            <td className="px-6 py-3.5">
+                                                                <div className="text-xs font-bold text-[#29291F] dark:text-[#F5F1E9]">
+                                                                    {emp.fullName || emp.name || 'Unknown'}
+                                                                </div>
+                                                                <div className="text-[10px] text-[#777367] dark:text-[#B8B3A7]">
+                                                                    {emp.email}
+                                                                </div>
+                                                            </td>
+                                                            <td className="px-6 py-3.5">
+                                                                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#B9955B]/15 text-[#B9955B] border border-[#B9955B]/30">
+                                                                    {empRole}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-6 py-3.5 text-xs font-medium text-[#5C584D] dark:text-[#B8B3A7]">
+                                                                {teamName}
+                                                            </td>
+                                                            <td className="px-6 py-3.5">
+                                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                                                                    empStatus === 'ACTIVE'
+                                                                        ? 'bg-[#5E7D64]/15 text-[#5E7D64] dark:text-[#8BB394]'
+                                                                        : empStatus === 'IDLE' || empStatus === 'BREAK'
+                                                                        ? 'bg-[#B9955B]/15 text-[#B9955B]'
+                                                                        : 'bg-[#E5DED2] dark:bg-[#252B20] text-[#777367] dark:text-[#B8B3A7]'
+                                                                }`}>
+                                                                    {empStatus}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-6 py-3.5 text-xs font-bold text-[#29291F] dark:text-[#F5F1E9]">
+                                                                {rData?.hours || '0.00 hrs'}
+                                                            </td>
+                                                            <td className="px-6 py-3.5 text-xs font-bold text-[#5E7D64] dark:text-[#8BB394]">
+                                                                {rData?.productivity != null ? `${rData.productivity}%` : '--'}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        );
+                    })()}
                 </>
             )}
         </div>

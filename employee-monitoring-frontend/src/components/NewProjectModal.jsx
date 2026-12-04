@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { X, Check, Users } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { X, Check, Users, Search } from 'lucide-react';
 import { useProjectStore } from '../store/projectStore';
 
 export function NewProjectModal({ isOpen, onClose, employees = [], teams = [], initialData = null }) {
@@ -9,6 +9,7 @@ export function NewProjectModal({ isOpen, onClose, employees = [], teams = [], i
     const [projectBudget, setProjectBudget] = useState('0');
     const [description, setDescription] = useState('');
     const [selectedEmployeeIds, setSelectedEmployeeIds] = useState([]);
+    const [employeeSearch, setEmployeeSearch] = useState('');
     const [showError, setShowError] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -27,7 +28,27 @@ export function NewProjectModal({ isOpen, onClose, employees = [], teams = [], i
             setSelectedEmployeeIds([]);
         }
         setShowError(false);
+        setEmployeeSearch('');
     }, [initialData, isOpen]);
+
+    const assignableEmployees = useMemo(() => {
+        return (employees || []).filter(emp => {
+            const role = (emp.role || emp.user?.role || '').toUpperCase();
+            const status = (emp.status || '').toUpperCase();
+            return role !== 'ADMIN' && status !== 'DEACTIVATED';
+        });
+    }, [employees]);
+
+    const filteredEmployees = useMemo(() => {
+        const q = employeeSearch.trim().toLowerCase();
+        if (!q) return assignableEmployees;
+        return assignableEmployees.filter(emp => {
+            const name = (emp.fullName || emp.name || '').toLowerCase();
+            const email = (emp.email || '').toLowerCase();
+            const teamName = (typeof emp.team === 'object' ? emp.team?.name : emp.team || '').toLowerCase();
+            return name.includes(q) || email.includes(q) || teamName.includes(q);
+        });
+    }, [assignableEmployees, employeeSearch]);
 
     if (!isOpen) return null;
 
@@ -173,43 +194,98 @@ export function NewProjectModal({ isOpen, onClose, employees = [], teams = [], i
 
                         {/* Assign Employees */}
                         <div className="space-y-2 pt-1">
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between gap-2">
                                 <label className="text-[10px] font-bold text-[#777367] dark:text-[#B8B3A7] uppercase tracking-wider flex items-center gap-1.5">
                                     <Users size={12} className="text-[#B9955B]" />
                                     Assign Employees ({selectedEmployeeIds.length} Selected)
                                 </label>
-                                <span className="text-[10px] text-[#777367] dark:text-[#B8B3A7]">Click to toggle</span>
-                            </div>
-                            {employees && employees.length > 0 ? (
-                                <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-3 bg-[#F5F1E9] dark:bg-[#1E2419] rounded-xl border border-[#E5DED2] dark:border-[#384232]">
-                                    {employees.map((emp) => {
-                                        const isSelected = selectedEmployeeIds.includes(emp.id);
-                                        return (
+                                {assignableEmployees.length > 0 && (
+                                    <div className="flex items-center gap-2 text-[10px] font-bold">
+                                        <button
+                                            type="button"
+                                            onClick={() => setSelectedEmployeeIds(assignableEmployees.map(e => e.id))}
+                                            className="text-[#B9955B] hover:underline cursor-pointer"
+                                        >
+                                            Select All
+                                        </button>
+                                        {selectedEmployeeIds.length > 0 && (
                                             <button
-                                                key={emp.id}
                                                 type="button"
-                                                onClick={() => {
-                                                    setSelectedEmployeeIds(prev =>
-                                                        prev.includes(emp.id)
-                                                            ? prev.filter(id => id !== emp.id)
-                                                            : [...prev, emp.id]
-                                                    );
-                                                }}
-                                                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border cursor-pointer ${
-                                                    isSelected
-                                                        ? 'bg-[#30382B] text-[#FDFBF7] border-[#30382B] shadow-warm-xs'
-                                                        : 'bg-[#FBF9F5] dark:bg-[#252B20] text-[#29291F] dark:text-[#F5F1E9] border-[#E5DED2] dark:border-[#384232] hover:border-[#B9955B]'
-                                                }`}
+                                                onClick={() => setSelectedEmployeeIds([])}
+                                                className="text-[#A84B4B] hover:underline cursor-pointer"
                                             >
-                                                <div className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
-                                                    isSelected ? 'border-[#B9955B] bg-[#B9955B]' : 'border-[#777367]'
-                                                }`}>
-                                                    {isSelected && <Check size={10} className="text-white" strokeWidth={3} />}
-                                                </div>
-                                                <span>{emp.fullName || emp.name}</span>
+                                                Clear
                                             </button>
-                                        );
-                                    })}
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            {assignableEmployees.length > 0 ? (
+                                <div className="bg-[#F5F1E9] dark:bg-[#1E2419] rounded-xl border border-[#E5DED2] dark:border-[#384232] overflow-hidden">
+                                    {/* Search Input */}
+                                    <div className="relative border-b border-[#E5DED2] dark:border-[#384232]">
+                                        <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#777367]" />
+                                        <input
+                                            type="text"
+                                            value={employeeSearch}
+                                            onChange={(e) => setEmployeeSearch(e.target.value)}
+                                            placeholder="Search by name, email or team..."
+                                            className="w-full bg-transparent pl-8 pr-3 py-2 text-xs font-medium text-[#29291F] dark:text-[#F5F1E9] placeholder-[#777367] outline-none"
+                                        />
+                                    </div>
+
+                                    {/* Scrollable Checklist */}
+                                    <div className="max-h-44 overflow-y-auto divide-y divide-[#E5DED2]/60 dark:divide-[#384232]/60">
+                                        {filteredEmployees.length === 0 ? (
+                                            <p className="text-xs text-[#777367] italic p-3 text-center">
+                                                No matching employees found
+                                            </p>
+                                        ) : (
+                                            filteredEmployees.map((emp) => {
+                                                const isSelected = selectedEmployeeIds.includes(emp.id);
+                                                const teamName = typeof emp.team === 'object' ? emp.team?.name : emp.team;
+                                                return (
+                                                    <button
+                                                        key={emp.id}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setSelectedEmployeeIds(prev =>
+                                                                prev.includes(emp.id)
+                                                                    ? prev.filter(id => id !== emp.id)
+                                                                    : [...prev, emp.id]
+                                                            );
+                                                        }}
+                                                        className={`w-full flex items-center justify-between gap-3 px-3.5 py-2 text-left transition-colors cursor-pointer ${
+                                                            isSelected
+                                                                ? 'bg-[#30382B]/10 dark:bg-[#B9955B]/15'
+                                                                : 'hover:bg-[#EEE8DD]/60 dark:hover:bg-[#252B20]'
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-center gap-2.5 min-w-0">
+                                                            <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition ${
+                                                                isSelected
+                                                                    ? 'border-[#30382B] bg-[#30382B] dark:border-[#B9955B] dark:bg-[#B9955B]'
+                                                                    : 'border-[#777367]'
+                                                            }`}>
+                                                                {isSelected && <Check size={10} className="text-white" strokeWidth={3} />}
+                                                            </div>
+                                                            <div className="min-w-0">
+                                                                <div className="text-xs font-semibold text-[#29291F] dark:text-[#F5F1E9] truncate">
+                                                                    {emp.fullName || emp.name}
+                                                                </div>
+                                                                {(teamName || emp.role) && (
+                                                                    <div className="text-[10px] text-[#777367] dark:text-[#B8B3A7] truncate">
+                                                                        {[teamName, emp.role].filter(Boolean).join(' · ')}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    </button>
+                                                );
+                                            })
+                                        )}
+                                    </div>
                                 </div>
                             ) : (
                                 <p className="text-xs text-[#777367] italic p-2 bg-[#F5F1E9] dark:bg-[#1E2419] rounded-xl border border-[#E5DED2] dark:border-[#384232]">

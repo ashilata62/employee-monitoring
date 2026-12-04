@@ -239,7 +239,7 @@ export function TimeAndAttendance() {
                             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#B9955B] hover:bg-[#A17D45] text-white font-semibold text-xs tracking-wider shadow-warm-xs transition-all cursor-pointer active:scale-95"
                         >
                             <Clock size={15} />
-                            <span>+ Add Manual Time</span>
+                            <span>+ Mark Attendance</span>
                         </button>
                     )}
                 </div>
@@ -764,14 +764,27 @@ export function TimeAndAttendance() {
                     onSave={async (formData) => {
                         try {
                             await addManualTime(formData);
-                            toast.success('Manual time added successfully!');
-                            // Refresh timesheets to reflect the newly added manual time instantly
-                            const start = dateRange?.start;
-                            const end = dateRange?.end;
-                            fetchTimesheets({ startDate: start, endDate: end });
-                            fetchManualTimes({ startDate: start, endDate: end });
+                            toast.success('Daily attendance marked successfully!');
+                            setIsManualTimeModalOpen(false);
+                            // Refresh timesheets with the active tab's full date window
+                            let start = dateRange?.start;
+                            let end = dateRange?.end;
+                            if (activeTab === 'Attendance Matrix') {
+                                const base = dateRange?.start ? parseISO(dateRange.start) : new Date();
+                                const weekStart = startOfWeek(base, { weekStartsOn: 1 });
+                                start = format(weekStart, 'yyyy-MM-dd');
+                                end = format(addDays(weekStart, 6), 'yyyy-MM-dd');
+                            }
+                            const params = {
+                                startDate: start,
+                                endDate: end,
+                                teamId: selectedTeam,
+                                employeeId: selectedEmployee
+                            };
+                            fetchTimesheets(params);
+                            fetchManualTimes(params);
                         } catch (err) {
-                            toast.error(err.message || 'Failed to add manual time');
+                            toast.error(err.message || 'Failed to mark attendance');
                         }
                     }}
                 />

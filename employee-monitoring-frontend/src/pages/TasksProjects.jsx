@@ -1627,7 +1627,7 @@ export function TasksProjects() {
                                 {(role === 'ADMIN' || role === 'MANAGER') && (
                                     <button onClick={() => openTaskModal('Working on it')} className="h-10 sm:h-11 px-4 sm:px-5 bg-[#30382B] hover:bg-[#3C4536] text-[#FDFBF7] rounded-xl font-semibold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-warm-xs active:scale-95 whitespace-nowrap">
                                         <Plus size={15} strokeWidth={2.5} />
-                                        <span>Assign Task</span>
+                                        <span>Create & Assign Task</span>
                                     </button>
                                 )}
                             </div>

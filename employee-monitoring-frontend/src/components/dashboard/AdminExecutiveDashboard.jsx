@@ -86,6 +86,7 @@ export function AdminExecutiveDashboard({
     dashboardData = {},
     startDate,
     endDate,
+    activeFilter = {},
     onDateRangeChange,
     onExport,
     onRefresh
@@ -149,7 +150,10 @@ export function AdminExecutiveDashboard({
                 const r = (emp.role || emp.user?.role || '').toUpperCase();
                 const nm = (emp.fullName || emp.name || '').toLowerCase();
                 const em = (emp.email || '').toLowerCase();
-                return r !== 'ADMIN' && !nm.includes('admin demo') && !em.startsWith('admin@');
+                if (r === 'ADMIN' || nm.includes('admin demo') || em.startsWith('admin@')) return false;
+                if (activeFilter?.role && r !== activeFilter.role.toUpperCase()) return false;
+                if (activeFilter?.teamId && String(emp.teamId || '') !== String(activeFilter.teamId)) return false;
+                return true;
             })
             .map(emp => {
             const liveMatch = realTimeEmps.find(rt => 
@@ -228,7 +232,7 @@ export function AdminExecutiveDashboard({
                 currentActivity
             };
         });
-    }, [dashboardData?.employees, realTimeEmps]);
+    }, [dashboardData?.employees, realTimeEmps, activeFilter?.role, activeFilter?.teamId]);
 
     // Live counts
     const onlineEmployees = useMemo(() => {
